@@ -1,5 +1,7 @@
 import { cacheLife } from "next/cache";
-import { purses, transactions } from "@/lib/data";
+import Link from "next/link";
+import { CharacterSprite } from "@/components/CharacterSprite";
+import { character, purses, transactions } from "@/lib/data";
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -45,25 +47,51 @@ export default async function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-6 py-10">
-      <header className="flex flex-col gap-2">
-        <p className="text-sm font-medium tracking-wide text-zinc-500 uppercase">
-          Perks4Vish
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-          Available balance
-        </h1>
-        <p className="text-4xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-          {currency.format(totalAvailable)}
-        </p>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Combined balance across {purses.length} purses
-        </p>
+      <header className="flex items-start justify-between gap-6">
+        <div className="flex flex-col gap-6">
+          <nav className="flex gap-4 text-sm font-medium">
+            <Link href="/" className="text-primary">
+              Wallet
+            </Link>
+            <Link href="/character" className="text-muted hover:text-foreground">
+              Character
+            </Link>
+          </nav>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium tracking-wide text-muted uppercase">
+              Perks4Vish
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+              Available balance
+            </h1>
+            <p className="text-4xl font-semibold tracking-tight text-foreground">
+              {currency.format(totalAvailable)}
+            </p>
+            <p className="text-sm text-muted">
+              Combined balance across {purses.length} purses
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <p className="text-sm font-medium text-accent">
+            {character.streakDays} day streak
+          </p>
+          <Link
+            href="/character"
+            aria-label="Open character profile"
+            className="character-bob block shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <CharacterSprite
+              equipped={character.equipped}
+              size={64}
+              decorative
+            />
+          </Link>
+        </div>
       </header>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-          Purses
-        </h2>
+        <h2 className="text-lg font-semibold text-foreground">Purses</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {purses.map((purse) => {
             const remainingDays = daysUntil(purse.expiresOn, todayStartMs);
@@ -72,18 +100,18 @@ export default async function Home() {
             return (
               <article
                 key={purse.id}
-                className="flex flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950"
+                className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
+                    <h3 className="text-base font-semibold text-foreground">
                       {purse.name}
                     </h3>
-                    <p className="mt-1 text-sm capitalize text-zinc-500">
+                    <p className="mt-1 text-sm text-muted capitalize">
                       {purse.category.replace("-", " ")}
                     </p>
                   </div>
-                  <p className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">
+                  <p className="text-xl font-semibold text-foreground">
                     {currency.format(purse.balance)}
                   </p>
                 </div>
@@ -91,8 +119,8 @@ export default async function Home() {
                 <p
                   className={
                     expiringSoon
-                      ? "text-sm font-medium text-amber-700 dark:text-amber-400"
-                      : "text-sm text-zinc-600 dark:text-zinc-400"
+                      ? "text-sm font-medium text-warning"
+                      : "text-sm text-muted"
                   }
                 >
                   {expiringSoon
@@ -101,14 +129,14 @@ export default async function Home() {
                 </p>
 
                 <div>
-                  <p className="text-xs font-medium tracking-wide text-zinc-500 uppercase">
+                  <p className="text-xs font-medium tracking-wide text-muted uppercase">
                     Eligible items
                   </p>
                   <ul className="mt-2 flex flex-wrap gap-2">
                     {purse.eligibleItems.map((item) => (
                       <li
                         key={item}
-                        className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                        className="rounded-full bg-background px-2.5 py-1 text-xs text-foreground"
                       >
                         {item}
                       </li>
@@ -122,28 +150,28 @@ export default async function Home() {
       </section>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+        <h2 className="text-lg font-semibold text-foreground">
           Recent transactions
         </h2>
-        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
           {transactions.map((transaction) => {
             const declined = transaction.status === "declined";
 
             return (
               <li
                 key={transaction.id}
-                className="flex flex-col gap-2 bg-white px-5 py-4 sm:flex-row sm:items-start sm:justify-between dark:bg-zinc-950"
+                className="flex flex-col gap-2 bg-surface px-5 py-4 sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="min-w-0">
-                  <p className="font-medium text-zinc-950 dark:text-zinc-50">
+                  <p className="font-medium text-foreground">
                     {transaction.merchant}
                   </p>
-                  <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                  <p className="mt-1 text-sm text-muted">
                     {transaction.item} · {purseNames.get(transaction.purseId)} ·{" "}
                     {formatDateTime(transaction.occurredAt)}
                   </p>
                   {declined && transaction.declineReason ? (
-                    <p className="mt-1 text-sm text-red-700 dark:text-red-400">
+                    <p className="mt-1 text-sm text-danger">
                       {transaction.declineReason}
                     </p>
                   ) : null}
@@ -152,8 +180,8 @@ export default async function Home() {
                   <p
                     className={
                       declined
-                        ? "font-medium text-zinc-400 line-through"
-                        : "font-medium text-zinc-950 dark:text-zinc-50"
+                        ? "font-medium text-muted line-through"
+                        : "font-medium text-foreground"
                     }
                   >
                     {currency.format(transaction.amount)}
@@ -161,8 +189,8 @@ export default async function Home() {
                   <span
                     className={
                       declined
-                        ? "rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300"
-                        : "rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                        ? "rounded-full bg-danger/10 px-2.5 py-1 text-xs font-medium text-danger"
+                        : "rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
                     }
                   >
                     {declined ? "Declined" : "Approved"}

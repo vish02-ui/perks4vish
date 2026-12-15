@@ -33,7 +33,23 @@ export type RewardAction = {
   status: RewardActionStatus;
 };
 
-export type CosmeticSlot = "costume" | "hat" | "accessory" | "background";
+export type CosmeticSlot =
+  | "shirt"
+  | "pants"
+  | "shoes"
+  | "hat"
+  | "costume"
+  | "background";
+
+export type EquippedSlots = Record<CosmeticSlot, string | null>;
+
+export type BodyType = "male" | "female";
+
+export type CharacterAppearance = {
+  bodyType: BodyType;
+  skinTone: string;
+  hairStyle: string;
+};
 
 export type Habit =
   | "miles-walked"
@@ -69,16 +85,21 @@ export type HabitReward = {
 export type Character = {
   name: string;
   level: number;
-  equippedCosmetics: string[];
+  equipped: EquippedSlots;
   streakDays: number;
+  appearance: CharacterAppearance;
 };
+
+export type EggStatus = "inventory" | "incubating" | "hatched";
 
 export type Egg = {
   id: string;
   name: string;
-  obtainedOn: string;
-  milesWalkedSinceObtained: number;
+  status: EggStatus;
   milesToHatch: number;
+  milesWalked: number;
+  /** Set when status is "hatched". */
+  animal: string | null;
 };
 
 export const purses: Purse[] = [
@@ -266,15 +287,21 @@ export function visibleTrivia(progress: HabitProgress[] = habitProgress) {
 
 export const cosmetics: Cosmetic[] = [
   {
-    id: "cosmetic-caveman",
-    name: "Caveman Outfit",
-    slot: "costume",
-    habitRewardId: "reward-caveman",
+    id: "cosmetic-shirt",
+    name: "Plain Shirt",
+    slot: "shirt",
+    habitRewardId: null,
+  },
+  {
+    id: "cosmetic-pants",
+    name: "Plain Pants",
+    slot: "pants",
+    habitRewardId: null,
   },
   {
     id: "cosmetic-sneakers",
     name: "Trail Sneakers",
-    slot: "accessory",
+    slot: "shoes",
     habitRewardId: null,
   },
   {
@@ -282,6 +309,12 @@ export const cosmetics: Cosmetic[] = [
     name: "Commuter Cap",
     slot: "hat",
     habitRewardId: "reward-cap",
+  },
+  {
+    id: "cosmetic-caveman",
+    name: "Caveman Outfit",
+    slot: "costume",
+    habitRewardId: "reward-caveman",
   },
   {
     id: "cosmetic-sunrise",
@@ -294,15 +327,46 @@ export const cosmetics: Cosmetic[] = [
 export const character: Character = {
   name: "Vish",
   level: 4,
-  equippedCosmetics: ["cosmetic-sneakers", "cosmetic-cap", "cosmetic-sunrise"],
   streakDays: 6,
+  appearance: {
+    bodyType: "male",
+    skinTone: "#c68642",
+    hairStyle: "short",
+  },
+  equipped: {
+    shirt: "cosmetic-shirt",
+    pants: "cosmetic-pants",
+    shoes: "cosmetic-sneakers",
+    hat: "cosmetic-cap",
+    costume: null,
+    background: "cosmetic-sunrise",
+  },
 };
 
-export const incubatingEgg: Egg = {
-  id: "egg-1",
-  name: "Speckled Egg",
-  obtainedOn: "2026-12-04",
-  milesWalkedSinceObtained: 18.5,
-  milesToHatch: 30,
-};
+export const eggs: Egg[] = [
+  {
+    id: "egg-speckled",
+    name: "Speckled Egg",
+    status: "incubating",
+    milesToHatch: 30,
+    milesWalked: 18.5,
+    animal: null,
+  },
+  {
+    id: "egg-plain",
+    name: "Plain Egg",
+    status: "inventory",
+    milesToHatch: 24,
+    milesWalked: 0,
+    animal: null,
+  },
+  {
+    id: "egg-moss",
+    name: "Moss Egg",
+    status: "inventory",
+    milesToHatch: 36,
+    milesWalked: 0,
+    animal: null,
+  },
+];
 
