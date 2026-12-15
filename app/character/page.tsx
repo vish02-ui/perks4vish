@@ -1,20 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { CharacterSprite, cosmeticColor } from "@/components/CharacterSprite";
+import { incubateEgg, setEquipped, useActivity } from "@/components/activity-store";
+import {
+  CharacterSprite,
+  cosmeticColor,
+  slotsHiddenByCostume,
+} from "@/components/CharacterSprite";
+import { ResetDemoButton } from "@/components/reset-demo";
 import {
   character,
   cosmetics,
-  eggs as seedEggs,
   habitRewards,
   isHabitRewardUnlocked,
+  rewardConditions,
   type Cosmetic,
   type CosmeticSlot,
   type Egg,
-  type EquippedSlots,
   type Habit,
   type HabitReward,
+  type HabitTotals,
 } from "@/lib/data";
 
 const slots: CosmeticSlot[] = [
@@ -51,16 +56,33 @@ function rewardFor(item: Cosmetic): HabitReward | undefined {
   return habitRewards.find((reward) => reward.id === item.habitRewardId);
 }
 
-function isOwned(item: Cosmetic): boolean {
+const conditionLabel: Record<Habit, (amount: number) => string> = {
+  "miles-walked": (amount) => `${amount} miles`,
+  "sleep-hours": (amount) => `${amount} hours of sleep`,
+  "food-logs": (amount) => `${amount} food logs`,
+  "water-intake": (amount) => `${amount} glasses of water`,
+  "annual-checkup": (amount) =>
+    amount === 1 ? "annual checkup" : `${amount} annual checkups`,
+  "flu-shot": (amount) => (amount === 1 ? "flu shot" : `${amount} flu shots`),
+};
+
+function isOwned(item: Cosmetic, totals: HabitTotals): boolean {
   const reward = rewardFor(item);
   if (!reward) return item.habitRewardId === null;
-  return isHabitRewardUnlocked(reward);
+  return isHabitRewardUnlocked(reward, totals);
 }
 
-function requirementLabel(item: Cosmetic): string | null {
+function requirementLabel(item: Cosmetic, totals: HabitTotals): string | null {
   const reward = rewardFor(item);
-  if (!reward || isHabitRewardUnlocked(reward)) return null;
-  return habitRequirement[reward.habit](reward.threshold);
+  if (!reward || isHabitRewardUnlocked(reward, totals)) return null;
+  const conditions = rewardConditions(reward);
+  if (conditions.length === 1) {
+    return habitRequirement[conditions[0].habit](conditions[0].threshold);
+  }
+  const label = conditions
+    .map((condition) => conditionLabel[condition.habit](condition.threshold))
+    .join(" + ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 function formatMiles(miles: number): string {
@@ -95,36 +117,24 @@ function EggGlyph({ eggId }: { eggId: string }) {
 }
 
 export default function CharacterPage() {
-  const [equipped, setEquipped] = useState<EquippedSlots>(() => ({
-    ...character.equipped,
-  }));
-  const [eggList, setEggList] = useState<Egg[]>(() =>
-    seedEggs.map((egg) => ({ ...egg })),
-  );
+  const { totals, eggs: eggList, equipped } = useActivity();
 
   function toggleEquip(item: Cosmetic) {
-    if (!isOwned(item)) return;
-    setEquipped((current) => ({
-      ...current,
-      [item.slot]: current[item.slot] === item.id ? null : item.id,
-    }));
+    if (!isOwned(item, totals)) return;
+    setEquipped({
+      ...equipped,
+      [item.slot]: equipped[item.slot] === item.id ? null : item.id,
+    });
   }
 
   function incubate(eggId: string) {
-    setEggList((current) =>
-      current.map((egg) => {
-        if (egg.status === "hatched") return egg;
-        if (egg.id === eggId) return { ...egg, status: "incubating" };
-        if (egg.status === "incubating") return { ...egg, status: "inventory" };
-        return egg;
-      }),
-    );
+    incubateEgg(eggId);
   }
 
   const incubating = eggList.find((egg) => egg.status === "incubating");
   const storedEggs = eggList.filter((egg) => egg.status === "inventory");
   const hatchedEggs = eggList.filter((egg) => egg.status === "hatched");
-  const costumeEquipped = equipped.costume !== null;
+  const hiddenSlots = slotsHiddenByCostume(equipped.costume);
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-6 py-10">
@@ -165,13 +175,10 @@ export default function CharacterPage() {
               </h3>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {items.map((item) => {
-                  const owned = isOwned(item);
-                  const requirement = requirementLabel(item);
+                  const owned = isOwned(item, totals);
+                  const requirement = requirementLabel(item, totals);
                   const isEquipped = equipped[item.slot] === item.id;
-                  const hiddenByCostume =
-                    costumeEquipped &&
-                    isEquipped &&
-                    (item.slot === "shirt" || item.slot === "pants");
+                  const hiddenByCostume = isEquipped && hiddenSlots.includes(item.slot);
 
                   return (
                     <button
@@ -274,6 +281,8 @@ export default function CharacterPage() {
           </ul>
         ) : null}
       </section>
+
+      <ResetDemoButton />
     </main>
   );
 }

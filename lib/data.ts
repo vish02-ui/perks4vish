@@ -65,6 +65,13 @@ export type HabitProgress = {
   unit: string;
 };
 
+export type HabitLogEntry = {
+  id: string;
+  habit: Habit;
+  amount: number;
+  loggedOn: string;
+};
+
 export type Cosmetic = {
   id: string;
   name: string;
@@ -73,14 +80,23 @@ export type Cosmetic = {
   habitRewardId: string | null;
 };
 
-export type HabitReward = {
-  id: string;
+export type HabitCondition = {
   habit: Habit;
   threshold: number;
-  cosmeticId: string;
-  /** Shown with the reward once the logged habit reaches the threshold. */
-  trivia: string;
 };
+
+export type HabitTotals = Record<Habit, number>;
+
+/**
+ * A reward either tracks one habit (habit + threshold) or lists conditions
+ * that must all be met before it unlocks.
+ */
+export type HabitReward = {
+  id: string;
+  cosmeticId: string;
+  /** Shown with the reward once every condition is met. */
+  trivia: string;
+} & (HabitCondition | { conditions: HabitCondition[] });
 
 export type Character = {
   name: string;
@@ -239,6 +255,27 @@ export const habitProgress: HabitProgress[] = [
   { habit: "flu-shot", totalLogged: 0, unit: "shots" },
 ];
 
+/** Seed history. Miles sum to 32 and sleep sums to 46, matching habitProgress. */
+export const habitLogs: HabitLogEntry[] = [
+  { id: "log-miles-1", habit: "miles-walked", amount: 3, loggedOn: "2026-11-24" },
+  { id: "log-miles-2", habit: "miles-walked", amount: 4, loggedOn: "2026-11-26" },
+  { id: "log-miles-3", habit: "miles-walked", amount: 2.5, loggedOn: "2026-11-28" },
+  { id: "log-miles-4", habit: "miles-walked", amount: 5, loggedOn: "2026-12-01" },
+  { id: "log-miles-5", habit: "miles-walked", amount: 3.5, loggedOn: "2026-12-03" },
+  { id: "log-miles-6", habit: "miles-walked", amount: 4, loggedOn: "2026-12-05" },
+  { id: "log-miles-7", habit: "miles-walked", amount: 3, loggedOn: "2026-12-08" },
+  { id: "log-miles-8", habit: "miles-walked", amount: 4, loggedOn: "2026-12-10" },
+  { id: "log-miles-9", habit: "miles-walked", amount: 3, loggedOn: "2026-12-12" },
+  { id: "log-sleep-1", habit: "sleep-hours", amount: 6, loggedOn: "2026-11-23" },
+  { id: "log-sleep-2", habit: "sleep-hours", amount: 7, loggedOn: "2026-11-25" },
+  { id: "log-sleep-3", habit: "sleep-hours", amount: 5, loggedOn: "2026-11-27" },
+  { id: "log-sleep-4", habit: "sleep-hours", amount: 6, loggedOn: "2026-11-29" },
+  { id: "log-sleep-5", habit: "sleep-hours", amount: 7, loggedOn: "2026-12-01" },
+  { id: "log-sleep-6", habit: "sleep-hours", amount: 5, loggedOn: "2026-12-03" },
+  { id: "log-sleep-7", habit: "sleep-hours", amount: 6, loggedOn: "2026-12-05" },
+  { id: "log-sleep-8", habit: "sleep-hours", amount: 4, loggedOn: "2026-12-08" },
+];
+
 export const habitRewards: HabitReward[] = [
   {
     id: "reward-caveman",
@@ -264,14 +301,46 @@ export const habitRewards: HabitReward[] = [
     trivia:
       "Congratulations on completing your annual checkup! A yearly visit is one of the most reliable ways to catch problems early. You have unlocked the Sunrise Backdrop.",
   },
+  {
+    id: "reward-knight",
+    conditions: [
+      { habit: "annual-checkup", threshold: 1 },
+      { habit: "flu-shot", threshold: 1 },
+    ],
+    cosmeticId: "cosmetic-knight",
+    trivia:
+      "Congratulations, your armor is maintained! A full suit of plate armor weighed about 50 pounds, but the weight was distributed so well that a knight could run, climb, and even do cartwheels in it. You have unlocked the Knight Costume.",
+  },
 ];
+
+export function rewardConditions(reward: HabitReward): HabitCondition[] {
+  if ("conditions" in reward) return reward.conditions;
+  return [{ habit: reward.habit, threshold: reward.threshold }];
+}
+
+export function habitTotalsFrom(progress: HabitProgress[]): HabitTotals {
+  const totals: HabitTotals = {
+    "miles-walked": 0,
+    "sleep-hours": 0,
+    "food-logs": 0,
+    "water-intake": 0,
+    "annual-checkup": 0,
+    "flu-shot": 0,
+  };
+  for (const entry of progress) {
+    totals[entry.habit] = entry.totalLogged;
+  }
+  return totals;
+}
 
 export function isHabitRewardUnlocked(
   reward: HabitReward,
-  progress: HabitProgress[] = habitProgress,
+  progress: HabitProgress[] | HabitTotals = habitProgress,
 ): boolean {
-  const logged = progress.find((entry) => entry.habit === reward.habit);
-  return (logged?.totalLogged ?? 0) >= reward.threshold;
+  const totals = Array.isArray(progress) ? habitTotalsFrom(progress) : progress;
+  return rewardConditions(reward).every(
+    (condition) => totals[condition.habit] >= condition.threshold,
+  );
 }
 
 /** Trivia that is currently visible because its habit reward has unlocked. */
@@ -315,6 +384,12 @@ export const cosmetics: Cosmetic[] = [
     name: "Caveman Outfit",
     slot: "costume",
     habitRewardId: "reward-caveman",
+  },
+  {
+    id: "cosmetic-knight",
+    name: "Knight Costume",
+    slot: "costume",
+    habitRewardId: "reward-knight",
   },
   {
     id: "cosmetic-sunrise",
