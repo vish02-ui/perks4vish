@@ -106,25 +106,13 @@ export type Character = {
   appearance: CharacterAppearance;
 };
 
-export type EggStatus = "inventory" | "incubating" | "hatched";
-
-export type Egg = {
-  id: string;
-  name: string;
-  status: EggStatus;
-  milesToHatch: number;
-  milesWalked: number;
-  /** Set when status is "hatched". */
-  animal: string | null;
-};
-
-export const purses: Purse[] = [
+const purseSeed: Array<Omit<Purse, "expiresOn"> & { expiresInDays: number }> = [
   {
     id: "purse-meals",
     name: "Healthy Meals",
     balance: 186.4,
     totalIssued: 250,
-    expiresOn: "2026-12-22",
+    expiresInDays: 5,
     category: "meals",
     eligibleItems: ["groceries", "prepared meals", "produce", "dairy"],
   },
@@ -133,7 +121,7 @@ export const purses: Purse[] = [
     name: "Commuter Pass",
     balance: 42,
     totalIssued: 120,
-    expiresOn: "2027-01-31",
+    expiresInDays: 45,
     category: "transit",
     eligibleItems: ["bus fare", "train fare", "rideshare", "bike share"],
   },
@@ -142,7 +130,7 @@ export const purses: Purse[] = [
     name: "Wellness Rewards",
     balance: 0,
     totalIssued: 75,
-    expiresOn: "2027-04-30",
+    expiresInDays: 134,
     category: "wellness",
     eligibleItems: ["gym membership", "fitness classes", "sports equipment"],
   },
@@ -150,21 +138,24 @@ export const purses: Purse[] = [
     id: "purse-gift",
     name: "Holiday Gift Card",
     balance: 50,
-    totalIssued: 50,
-    expiresOn: "2027-06-15",
+    totalIssued: 78,
+    expiresInDays: 180,
     category: "gift-card",
     eligibleItems: ["retail", "dining", "entertainment"],
   },
 ];
 
-export const transactions: Transaction[] = [
+const transactionSeed: Array<
+  Omit<Transaction, "occurredAt"> & { daysAgo: number; time: string }
+> = [
   {
     id: "txn-1",
     purseId: "purse-meals",
     merchant: "Green Basket Market",
     item: "Weekly groceries",
     amount: 38.62,
-    occurredAt: "2026-12-13T18:22:00",
+    daysAgo: 4,
+    time: "18:22:00",
     status: "approved",
   },
   {
@@ -173,7 +164,8 @@ export const transactions: Transaction[] = [
     merchant: "City Metro",
     item: "Monthly pass top-up",
     amount: 24,
-    occurredAt: "2026-12-12T08:05:00",
+    daysAgo: 5,
+    time: "08:05:00",
     status: "approved",
   },
   {
@@ -182,7 +174,8 @@ export const transactions: Transaction[] = [
     merchant: "Corner Bodega",
     item: "Craft beer six-pack",
     amount: 14.99,
-    occurredAt: "2026-12-11T20:41:00",
+    daysAgo: 6,
+    time: "20:41:00",
     status: "declined",
     declineReason: "Alcohol is not an eligible item for Healthy Meals.",
   },
@@ -192,7 +185,8 @@ export const transactions: Transaction[] = [
     merchant: "Northline Cinema",
     item: "Two movie tickets",
     amount: 28,
-    occurredAt: "2026-12-10T19:10:00",
+    daysAgo: 7,
+    time: "19:10:00",
     status: "approved",
   },
   {
@@ -201,7 +195,8 @@ export const transactions: Transaction[] = [
     merchant: "Pulse Studio",
     item: "Yoga class pack",
     amount: 75,
-    occurredAt: "2026-12-08T07:30:00",
+    daysAgo: 9,
+    time: "07:30:00",
     status: "approved",
   },
   {
@@ -210,7 +205,38 @@ export const transactions: Transaction[] = [
     merchant: "Harvest Kitchen",
     item: "Prepared lunch bowl",
     amount: 12.5,
-    occurredAt: "2026-12-07T12:18:00",
+    daysAgo: 10,
+    time: "12:18:00",
+    status: "approved",
+  },
+  {
+    id: "txn-7",
+    purseId: "purse-meals",
+    merchant: "Orchard Co-op",
+    item: "Produce and dairy",
+    amount: 12.48,
+    daysAgo: 16,
+    time: "11:40:00",
+    status: "approved",
+  },
+  {
+    id: "txn-8",
+    purseId: "purse-transit",
+    merchant: "City Metro",
+    item: "Monthly rail pass",
+    amount: 36,
+    daysAgo: 22,
+    time: "08:15:00",
+    status: "approved",
+  },
+  {
+    id: "txn-9",
+    purseId: "purse-transit",
+    merchant: "Harbor Rideshare",
+    item: "Evening rideshare",
+    amount: 18,
+    daysAgo: 27,
+    time: "17:05:00",
     status: "approved",
   },
 ];
@@ -255,26 +281,80 @@ export const habitProgress: HabitProgress[] = [
   { habit: "flu-shot", totalLogged: 0, unit: "shots" },
 ];
 
-/** Seed history. Miles sum to 32 and sleep sums to 46, matching habitProgress. */
-export const habitLogs: HabitLogEntry[] = [
-  { id: "log-miles-1", habit: "miles-walked", amount: 3, loggedOn: "2026-11-24" },
-  { id: "log-miles-2", habit: "miles-walked", amount: 4, loggedOn: "2026-11-26" },
-  { id: "log-miles-3", habit: "miles-walked", amount: 2.5, loggedOn: "2026-11-28" },
-  { id: "log-miles-4", habit: "miles-walked", amount: 5, loggedOn: "2026-12-01" },
-  { id: "log-miles-5", habit: "miles-walked", amount: 3.5, loggedOn: "2026-12-03" },
-  { id: "log-miles-6", habit: "miles-walked", amount: 4, loggedOn: "2026-12-05" },
-  { id: "log-miles-7", habit: "miles-walked", amount: 3, loggedOn: "2026-12-08" },
-  { id: "log-miles-8", habit: "miles-walked", amount: 4, loggedOn: "2026-12-10" },
-  { id: "log-miles-9", habit: "miles-walked", amount: 3, loggedOn: "2026-12-12" },
-  { id: "log-sleep-1", habit: "sleep-hours", amount: 6, loggedOn: "2026-11-23" },
-  { id: "log-sleep-2", habit: "sleep-hours", amount: 7, loggedOn: "2026-11-25" },
-  { id: "log-sleep-3", habit: "sleep-hours", amount: 5, loggedOn: "2026-11-27" },
-  { id: "log-sleep-4", habit: "sleep-hours", amount: 6, loggedOn: "2026-11-29" },
-  { id: "log-sleep-5", habit: "sleep-hours", amount: 7, loggedOn: "2026-12-01" },
-  { id: "log-sleep-6", habit: "sleep-hours", amount: 5, loggedOn: "2026-12-03" },
-  { id: "log-sleep-7", habit: "sleep-hours", amount: 6, loggedOn: "2026-12-05" },
-  { id: "log-sleep-8", habit: "sleep-hours", amount: 4, loggedOn: "2026-12-08" },
+/**
+ * Seed history as days before the newest mile log (2026-12-12). That day maps to
+ * today. Amounts are unchanged: miles sum to 32 and sleep sums to 46.
+ */
+const habitLogSeed: Array<Omit<HabitLogEntry, "loggedOn"> & { daysAgo: number }> = [
+  { id: "log-miles-1", habit: "miles-walked", amount: 3, daysAgo: 18 },
+  { id: "log-miles-2", habit: "miles-walked", amount: 4, daysAgo: 16 },
+  { id: "log-miles-3", habit: "miles-walked", amount: 2.5, daysAgo: 14 },
+  { id: "log-miles-4", habit: "miles-walked", amount: 5, daysAgo: 11 },
+  { id: "log-miles-5", habit: "miles-walked", amount: 3.5, daysAgo: 9 },
+  { id: "log-miles-6", habit: "miles-walked", amount: 4, daysAgo: 7 },
+  { id: "log-miles-7", habit: "miles-walked", amount: 3, daysAgo: 4 },
+  { id: "log-miles-8", habit: "miles-walked", amount: 4, daysAgo: 2 },
+  { id: "log-miles-9", habit: "miles-walked", amount: 3, daysAgo: 0 },
+  { id: "log-sleep-1", habit: "sleep-hours", amount: 6, daysAgo: 19 },
+  { id: "log-sleep-2", habit: "sleep-hours", amount: 7, daysAgo: 17 },
+  { id: "log-sleep-3", habit: "sleep-hours", amount: 5, daysAgo: 15 },
+  { id: "log-sleep-4", habit: "sleep-hours", amount: 6, daysAgo: 13 },
+  { id: "log-sleep-5", habit: "sleep-hours", amount: 7, daysAgo: 11 },
+  { id: "log-sleep-6", habit: "sleep-hours", amount: 5, daysAgo: 9 },
+  { id: "log-sleep-7", habit: "sleep-hours", amount: 6, daysAgo: 7 },
+  { id: "log-sleep-8", habit: "sleep-hours", amount: 4, daysAgo: 4 },
 ];
+
+function localDateString(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function shiftDate(today: Date, dayOffset: number): string {
+  return localDateString(
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() + dayOffset),
+  );
+}
+
+/** Purse rows with expiry dates counted forward from `today`. */
+export function pursesOn(today: Date): Purse[] {
+  return purseSeed.map(({ expiresInDays, ...purse }) => ({
+    ...purse,
+    expiresOn: shiftDate(today, expiresInDays),
+  }));
+}
+
+/** Transactions with dates counted back from `today`, newest first. */
+export function transactionsOn(today: Date): Transaction[] {
+  return transactionSeed.map(({ daysAgo, time, ...transaction }) => ({
+    ...transaction,
+    occurredAt: `${shiftDate(today, -daysAgo)}T${time}`,
+  }));
+}
+
+/** Places each seed log on the local calendar, with daysAgo 0 on `today`. */
+export function habitLogsOn(today: Date): HabitLogEntry[] {
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const day = today.getDate();
+  return habitLogSeed.map((entry) => ({
+    id: entry.id,
+    habit: entry.habit,
+    amount: entry.amount,
+    loggedOn: localDateString(new Date(year, month, day - entry.daysAgo)),
+  }));
+}
+
+/** True when the log is still the seed set, so its dates can be shifted to today. */
+export function isSeedLogSet(logs: HabitLogEntry[]): boolean {
+  if (logs.length !== habitLogSeed.length) return false;
+  const byId = new Map(logs.map((entry) => [entry.id, entry]));
+  return habitLogSeed.every((seed) => {
+    const entry = byId.get(seed.id);
+    return entry?.habit === seed.habit && entry.amount === seed.amount;
+  });
+}
 
 export const habitRewards: HabitReward[] = [
   {
@@ -418,30 +498,140 @@ export const character: Character = {
   },
 };
 
-export const eggs: Egg[] = [
-  {
-    id: "egg-speckled",
-    name: "Speckled Egg",
-    status: "incubating",
-    milesToHatch: 30,
-    milesWalked: 18.5,
-    animal: null,
-  },
-  {
-    id: "egg-plain",
-    name: "Plain Egg",
-    status: "inventory",
-    milesToHatch: 24,
-    milesWalked: 0,
-    animal: null,
-  },
-  {
-    id: "egg-moss",
-    name: "Moss Egg",
-    status: "inventory",
-    milesToHatch: 36,
-    milesWalked: 0,
-    animal: null,
-  },
+export type PetId =
+  | "frog"
+  | "bunny"
+  | "pig"
+  | "parrot"
+  | "cat"
+  | "eagle"
+  | "dog"
+  | "horse"
+  | "dragon";
+
+export type PetTier = "Common" | "Rare" | "Epic" | "Legendary";
+
+export type PetVariant = "base" | "alt" | "shiny";
+
+export type PetDefinition = {
+  id: PetId;
+  name: string;
+  /** Miles walked to own the pet. */
+  miles: number;
+  tier: PetTier;
+};
+
+export const pets: PetDefinition[] = [
+  { id: "frog", name: "Frog", miles: 5, tier: "Common" },
+  { id: "bunny", name: "Bunny", miles: 8, tier: "Common" },
+  { id: "pig", name: "Pig", miles: 12, tier: "Common" },
+  { id: "parrot", name: "Parrot", miles: 18, tier: "Rare" },
+  { id: "cat", name: "Cat", miles: 25, tier: "Rare" },
+  { id: "eagle", name: "Eagle", miles: 40, tier: "Rare" },
+  { id: "dog", name: "Dog", miles: 60, tier: "Epic" },
+  { id: "horse", name: "Horse", miles: 85, tier: "Epic" },
+  { id: "dragon", name: "Dragon", miles: 120, tier: "Legendary" },
 ];
+
+export const seedOwnedPets: PetId[] = ["frog"];
+export const seedEquippedPet: PetId = "frog";
+
+export const petVariants: PetVariant[] = ["base", "alt", "shiny"];
+
+/** Healthy-action logs required before this tier's egg is earned. */
+export function actionsToEarn(tier: PetTier): number {
+  if (tier === "Common") return 5;
+  if (tier === "Rare") return 12;
+  if (tier === "Epic") return 25;
+  return 40;
+}
+
+/** Miles walked to hatch an earned egg. Shiny costs double. */
+export function hatchMiles(pet: PetDefinition, variant: PetVariant): number {
+  return variant === "shiny" ? pet.miles * 2 : pet.miles;
+}
+
+export function variantLabel(pet: PetDefinition, variant: PetVariant): string {
+  const miles = hatchMiles(pet, variant);
+  if (variant === "base") {
+    const actions = actionsToEarn(pet.tier);
+    const article = /^[aeiou]/i.test(pet.name) ? "an" : "a";
+    return `Base color: earn ${article} ${pet.name} egg (${actions} actions), hatch it (${miles} miles)`;
+  }
+  const actions = actionsToEarn(pet.tier);
+  if (variant === "alt") {
+    return `Alt color: earn a second ${pet.name} egg (${actions} actions), hatch it (${miles} miles)`;
+  }
+  return `Shiny: earn a third ${pet.name} egg (${actions} actions), hatch it at double miles (${miles} miles)`;
+}
+
+export type EggTrack = {
+  actions: number;
+  earned: boolean;
+  miles: number;
+};
+
+export type EggTracks = Record<PetId, Record<PetVariant, EggTrack>>;
+
+export type OwnedVariants = Record<PetId, PetVariant[]>;
+
+export function nextVariant(owned: readonly PetVariant[]): PetVariant | null {
+  if (!owned.includes("base")) return "base";
+  if (!owned.includes("alt")) return "alt";
+  if (!owned.includes("shiny")) return "shiny";
+  return null;
+}
+
+function blankTrack(): EggTrack {
+  return { actions: 0, earned: false, miles: 0 };
+}
+
+export function blankEggTracks(): EggTracks {
+  const tracks = {} as EggTracks;
+  for (const pet of pets) {
+    tracks[pet.id] = { base: blankTrack(), alt: blankTrack(), shiny: blankTrack() };
+  }
+  return tracks;
+}
+
+/** Shown on the bunny base egg so the earn loop is visible before any new log. */
+export const seedBunnyActions = 2;
+
+export function seedCollection(owned: readonly PetId[] = seedOwnedPets): {
+  ownedPetIds: PetId[];
+  ownedVariants: OwnedVariants;
+  equippedPet: PetId | null;
+  equippedVariant: PetVariant;
+  activeTarget: PetId | null;
+  eggTracks: EggTracks;
+} {
+  const ownedPetIds = owned.filter((id) => pets.some((pet) => pet.id === id));
+  const ownedVariants = {} as OwnedVariants;
+  const eggTracks = blankEggTracks();
+  for (const pet of pets) {
+    ownedVariants[pet.id] = ownedPetIds.includes(pet.id) ? ["base"] : [];
+    if (ownedPetIds.includes(pet.id)) {
+      eggTracks[pet.id].base = {
+        actions: actionsToEarn(pet.tier),
+        earned: true,
+        miles: pet.miles,
+      };
+    }
+  }
+  const activeTarget = pets.find((pet) => !ownedPetIds.includes(pet.id))?.id ?? null;
+  if (activeTarget === "bunny") {
+    eggTracks.bunny.base.actions = seedBunnyActions;
+  }
+  const equippedPet = ownedPetIds.includes(seedEquippedPet)
+    ? seedEquippedPet
+    : (ownedPetIds[0] ?? null);
+  return {
+    ownedPetIds,
+    ownedVariants,
+    equippedPet,
+    equippedVariant: "base",
+    activeTarget,
+    eggTracks,
+  };
+}
 

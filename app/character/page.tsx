@@ -1,25 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { incubateEgg, setEquipped, useActivity } from "@/components/activity-store";
+import { setActiveTarget, setEquipped, setEquippedPet, useActivity } from "@/components/activity-store";
 import {
   CharacterSprite,
   cosmeticColor,
   slotsHiddenByCostume,
 } from "@/components/CharacterSprite";
+import { PetEgg } from "@/components/PetEgg";
+import { PetSprite } from "@/components/PetSprite";
 import { ResetDemoButton } from "@/components/reset-demo";
 import {
   character,
   cosmetics,
+  actionsToEarn,
   habitRewards,
+  hatchMiles,
   isHabitRewardUnlocked,
+  nextVariant,
+  pets,
+  petVariants,
   rewardConditions,
+  variantLabel,
   type Cosmetic,
   type CosmeticSlot,
-  type Egg,
   type Habit,
   type HabitReward,
   type HabitTotals,
+  type PetTier,
 } from "@/lib/data";
 
 const slots: CosmeticSlot[] = [
@@ -38,6 +46,13 @@ const slotLabels: Record<CosmeticSlot, string> = {
   hat: "Hats",
   costume: "Costumes",
   background: "Backgrounds",
+};
+
+const tierClass: Record<PetTier, string> = {
+  Common: "text-muted",
+  Rare: "text-primary",
+  Epic: "text-accent",
+  Legendary: "text-warning",
 };
 
 const habitRequirement: Record<Habit, (amount: number) => string> = {
@@ -89,35 +104,16 @@ function formatMiles(miles: number): string {
   return Number.isInteger(miles) ? String(miles) : miles.toFixed(1);
 }
 
-function hatchPercent(egg: Egg): number {
-  if (egg.milesToHatch <= 0) return 0;
-  return Math.min(100, (egg.milesWalked / egg.milesToHatch) * 100);
-}
-
-function EggGlyph({ eggId }: { eggId: string }) {
-  const shell =
-    eggId === "egg-moss" ? "#d5ddb8" : eggId === "egg-speckled" ? "#f3e6c8" : "#f7f1e1";
-  const spot = eggId === "egg-moss" ? "#7d8f62" : "#8a6244";
-
-  return (
-    <svg viewBox="0 0 16 18" className="h-10 w-9" shapeRendering="crispEdges" aria-hidden="true">
-      <rect x="5" y="1" width="6" height="2" fill={shell} />
-      <rect x="3" y="3" width="10" height="3" fill={shell} />
-      <rect x="2" y="6" width="12" height="7" fill={shell} />
-      <rect x="3" y="13" width="10" height="3" fill={shell} />
-      <rect x="5" y="16" width="6" height="1" fill={shell} />
-      {eggId !== "egg-plain" ? (
-        <>
-          <rect x="6" y="6" width="2" height="2" fill={spot} />
-          <rect x="9" y="10" width="2" height="2" fill={spot} />
-        </>
-      ) : null}
-    </svg>
-  );
-}
-
 export default function CharacterPage() {
-  const { totals, eggs: eggList, equipped } = useActivity();
+  const {
+    totals,
+    equipped,
+    ownedVariants,
+    equippedPet,
+    equippedVariant,
+    activeTarget,
+    eggTracks,
+  } = useActivity();
 
   function toggleEquip(item: Cosmetic) {
     if (!isOwned(item, totals)) return;
@@ -127,17 +123,15 @@ export default function CharacterPage() {
     });
   }
 
-  function incubate(eggId: string) {
-    incubateEgg(eggId);
-  }
-
-  const incubating = eggList.find((egg) => egg.status === "incubating");
-  const storedEggs = eggList.filter((egg) => egg.status === "inventory");
-  const hatchedEggs = eggList.filter((egg) => egg.status === "hatched");
   const hiddenSlots = slotsHiddenByCostume(equipped.costume);
+  const targetPet = pets.find((pet) => pet.id === activeTarget) ?? null;
+  const targetVariant = targetPet ? nextVariant(ownedVariants[targetPet.id] ?? []) : null;
+  const targetTrack =
+    targetPet && targetVariant ? eggTracks[targetPet.id][targetVariant] : null;
+  const openPets = pets.filter((pet) => nextVariant(ownedVariants[pet.id] ?? []) !== null);
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10">
       <nav className="flex gap-4 text-sm font-medium">
         <Link href="/" className="text-muted hover:text-foreground">
           Wallet
@@ -147,8 +141,25 @@ export default function CharacterPage() {
         </Link>
       </nav>
 
-      <section className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-6 py-8">
-        <CharacterSprite equipped={equipped} size={240} />
+      <section className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-6 sm:px-6 sm:py-8">
+        <div className="flex max-w-full justify-center">
+          <div className="sm:hidden">
+            <CharacterSprite
+              equipped={equipped}
+              pet={equippedPet}
+              petVariant={equippedVariant}
+              size={148}
+            />
+          </div>
+          <div className="hidden sm:block">
+            <CharacterSprite
+              equipped={equipped}
+              pet={equippedPet}
+              petVariant={equippedVariant}
+              size={240}
+            />
+          </div>
+        </div>
         <div className="text-center">
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             {character.name}
@@ -158,7 +169,103 @@ export default function CharacterPage() {
             <span className="font-medium text-accent">
               {character.streakDays} day streak
             </span>
+            <span className="mt-1 block text-xs">any healthy habit</span>
           </p>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold text-foreground">Pets</h2>
+        <p className="text-sm leading-6 text-muted">
+          Pick one pet and earn its egg with one action per healthy habit each day. Common pets take 5
+          actions, Rare pets 12, Epic 25, and Legendary 40. Once that egg is earned, it
+          sits in the incubator and walking miles hatches it at the pet&apos;s price. Alt
+          is a second egg of the same pet, hatched at the same miles. Shiny is a third
+          egg, gold, hatched at double miles. Progress stays if you switch targets.
+        </p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {pets.map((pet) => {
+            const owned = ownedVariants[pet.id] ?? [];
+            const baseOwned = owned.includes("base");
+            const isEquipped = equippedPet === pet.id;
+            const isTarget = activeTarget === pet.id;
+            const upcoming = nextVariant(owned);
+            const worn = isEquipped ? equippedVariant : "base";
+            return (
+              <div
+                key={pet.id}
+                className={`flex min-w-0 flex-col items-start gap-2 rounded-2xl border px-3 py-3 text-left ${
+                  baseOwned ? "border-border bg-surface" : "border-border bg-background"
+                } ${isTarget ? "ring-2 ring-primary" : ""}`}
+              >
+                <button
+                  type="button"
+                  aria-pressed={isEquipped || isTarget}
+                  onClick={() =>
+                    baseOwned ? setEquippedPet(pet.id, "base") : setActiveTarget(pet.id)
+                  }
+                  className="flex min-w-0 flex-col items-start gap-2 text-left"
+                >
+                  <div className="flex items-end gap-2">
+                    <PetSprite
+                      id={pet.id}
+                      variant={baseOwned ? worn : "base"}
+                      silhouette={!baseOwned}
+                      decorative
+                      size={64}
+                    />
+                    {baseOwned ? null : <PetEgg id={pet.id} size={40} decorative />}
+                  </div>
+                  <span className="text-sm font-medium text-foreground">{pet.name}</span>
+                  <span className={`text-xs font-medium ${tierClass[pet.tier]}`}>{pet.tier}</span>
+                  <span className="text-xs text-muted">
+                    {baseOwned
+                      ? isEquipped && equippedVariant === "base"
+                        ? "Equipped"
+                        : "Tap to equip"
+                      : isTarget
+                        ? "Target"
+                        : "Tap to target"}
+                  </span>
+                </button>
+                <ul className="flex w-full flex-col gap-2">
+                  {petVariants.map((variant) => {
+                    const hatched = owned.includes(variant);
+                    const isNext = upcoming === variant;
+                    return (
+                      <li key={variant}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            hatched ? setEquippedPet(pet.id, variant) : setActiveTarget(pet.id)
+                          }
+                          className="flex w-full items-start gap-2 text-left"
+                        >
+                          <PetEgg id={pet.id} variant={variant} size={18} decorative />
+                          <span className="min-w-0">
+                            <span
+                              className={`block text-xs ${hatched ? "text-foreground" : "text-muted"}`}
+                            >
+                              {variantLabel(pet, variant)}
+                            </span>
+                            {hatched ? (
+                              <span className="mt-1 block text-xs font-medium text-primary">
+                                {isEquipped && equippedVariant === variant ? "Equipped" : "Hatched"}
+                              </span>
+                            ) : isTarget && isNext ? (
+                              <span className="mt-1 block text-xs font-medium text-primary">
+                                Target
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -191,7 +298,7 @@ export default function CharacterPage() {
                         owned
                           ? "border-border bg-surface hover:border-primary/40"
                           : "cursor-not-allowed border-border bg-background text-muted"
-                      } ${isEquipped ? "ring-2 ring-primary" : ""}`}
+                      } ${isEquipped && !hiddenByCostume ? "ring-2 ring-primary" : ""}`}
                     >
                       <span
                         className="h-3 w-3"
@@ -224,62 +331,78 @@ export default function CharacterPage() {
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-foreground">Incubator</h2>
+        <p className="text-sm leading-6 text-muted">
+          One target at a time. Earn its egg with one action per healthy habit each day, then walk miles to hatch it.
+          Switching keeps the progress you already logged.
+        </p>
         <div className="rounded-2xl border border-border bg-surface p-5">
-          {incubating ? (
+          {targetPet && targetVariant && targetTrack ? (
             <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-4">
-                <EggGlyph eggId={incubating.id} />
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                <PetEgg id={targetPet.id} variant={targetVariant} size={112} />
                 <div>
-                  <p className="font-medium text-foreground">{incubating.name}</p>
+                  <p className="text-lg font-medium text-foreground">{targetPet.name}</p>
                   <p className="mt-1 text-sm text-muted">
-                    {formatMiles(incubating.milesWalked)} / {formatMiles(incubating.milesToHatch)} miles
+                    {targetTrack.earned
+                      ? `${formatMiles(targetTrack.miles)} / ${formatMiles(hatchMiles(targetPet, targetVariant))} miles`
+                      : `${targetTrack.actions} / ${actionsToEarn(targetPet.tier)} actions`}
                   </p>
                 </div>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-border">
                 <div
                   className="h-full bg-primary"
-                  style={{ width: `${hatchPercent(incubating)}%` }}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      targetTrack.earned
+                        ? (targetTrack.miles / hatchMiles(targetPet, targetVariant)) * 100
+                        : (targetTrack.actions / actionsToEarn(targetPet.tier)) * 100,
+                    )}%`,
+                  }}
                 />
               </div>
             </div>
           ) : (
-            <p className="text-sm text-muted">No egg is incubating.</p>
+            <p className="text-sm text-muted">Choose a pet to earn an egg.</p>
           )}
         </div>
 
-        <h3 className="text-xs font-medium tracking-wide text-muted uppercase">
-          Eggs
-        </h3>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {storedEggs.map((egg) => (
-            <button
-              key={egg.id}
-              type="button"
-              onClick={() => incubate(egg.id)}
-              className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-left hover:border-primary/40"
-            >
-              <EggGlyph eggId={egg.id} />
-              <span>
-                <span className="block text-sm font-medium text-foreground">
-                  {egg.name}
-                </span>
-                <span className="mt-1 block text-xs text-muted">
-                  {formatMiles(egg.milesWalked)} / {formatMiles(egg.milesToHatch)} miles
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
-        {hatchedEggs.length > 0 ? (
-          <ul className="flex flex-col gap-2 text-sm text-muted">
-            {hatchedEggs.map((egg) => (
-              <li key={egg.id}>
-                {egg.name} hatched into {egg.animal ?? "an unknown animal"}.
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        {openPets.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {openPets.map((pet) => {
+              const selected = activeTarget === pet.id;
+              const upcoming = nextVariant(ownedVariants[pet.id]);
+              const eggName =
+                upcoming === "alt"
+                  ? `${pet.name} alt egg`
+                  : upcoming === "shiny"
+                    ? `${pet.name} shiny egg`
+                    : null;
+              return (
+                <button
+                  key={pet.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setActiveTarget(pet.id)}
+                  className={`flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-surface px-3 py-3 text-left hover:border-primary/40 ${
+                    selected ? "ring-2 ring-primary" : ""
+                  }`}
+                >
+                  <PetEgg id={pet.id} variant={nextVariant(ownedVariants[pet.id]) ?? "base"} size={48} decorative />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-foreground">{pet.name}</span>
+                    <span className="mt-1 block text-xs text-muted">
+                      {eggName ?? (selected ? "Target" : "Set as target")}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Every egg has hatched.</p>
+        )}
       </section>
 
       <ResetDemoButton />

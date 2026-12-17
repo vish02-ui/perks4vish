@@ -3,8 +3,11 @@
 import { io } from "next/cache";
 import Link from "next/link";
 import { use, useState, type FormEvent } from "react";
-import { logHabit, useActivity } from "@/components/activity-store";
+import { logHabit, setEquippedPet, useActivity, type HatchedEgg } from "@/components/activity-store";
 import { CharacterSprite } from "@/components/CharacterSprite";
+import { Insights } from "@/components/Insights";
+import { MilesWeekChart } from "@/components/MilesWeekChart";
+import { ProgressMeter } from "@/components/ProgressMeter";
 import { ResetDemoButton } from "@/components/reset-demo";
 import {
   character,
@@ -12,9 +15,13 @@ import {
   habitProgress,
   habitRewards,
   isHabitRewardUnlocked,
-  purses,
+  actionsToEarn,
+  hatchMiles,
+  nextVariant,
+  pets,
+  pursesOn,
   rewardConditions,
-  transactions,
+  transactionsOn,
   type Habit,
   type HabitCondition,
   type HabitReward,
@@ -66,7 +73,7 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 
 function daysUntil(isoDate: string, todayStartMs: number): number {
   const expiry = new Date(`${isoDate}T00:00:00`);
-  return Math.round((expiry.getTime() - todayStartMs) / 86_400_000);
+  return Math.max(0, Math.round((expiry.getTime() - todayStartMs) / 86_400_000));
 }
 
 function formatDate(isoDate: string): string {
@@ -127,27 +134,51 @@ function nextUnlockLabel(totals: HabitTotals): string | null {
 }
 
 export default function Home() {
-  const { totals, equipped } = useActivity();
+  const { totals, equipped, logs, equippedPet, equippedVariant, activeTarget, ownedVariants, eggTracks } =
+    useActivity();
   const [habit, setHabit] = useState<Habit>("miles-walked");
   const [amount, setAmount] = useState("");
   const [celebrations, setCelebrations] = useState<HabitReward[]>([]);
+  const [hatches, setHatches] = useState<HatchedEgg[]>([]);
   use(io());
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayStartMs = today.getTime();
 
+  const purses = pursesOn(today);
+  const transactions = transactionsOn(today);
   const totalAvailable = purses.reduce((sum, purse) => sum + purse.balance, 0);
   const purseNames = new Map(purses.map((purse) => [purse.id, purse.name]));
   const distanceLabel = nextUnlockLabel(totals);
+  const targetPet = pets.find((pet) => pet.id === activeTarget) ?? null;
+  const targetVariant = targetPet ? nextVariant(ownedVariants[targetPet.id] ?? []) : null;
+  const targetTrack =
+    targetPet && targetVariant ? eggTracks[targetPet.id][targetVariant] : null;
+  const eggLine =
+    targetPet && targetVariant && targetTrack
+      ? targetTrack.earned
+        ? `${targetPet.name} egg: ${formatAmount(targetTrack.miles)} / ${formatAmount(hatchMiles(targetPet, targetVariant))} miles`
+        : `${targetPet.name} egg: ${targetTrack.actions} / ${actionsToEarn(targetPet.tier)} actions`
+      : null;
   const oneTime = isOneTime(habit);
   const completed = oneTime && totals[habit] >= 1;
 
-  function celebrate(rewards: HabitReward[]) {
-    if (rewards.length === 0) return;
-    setCelebrations((current) => [
-      ...rewards,
-      ...current.filter((shown) => !rewards.some((reward) => reward.id === shown.id)),
-    ]);
+  function celebrate(result: { rewards: HabitReward[]; hatch: HatchedEgg | null }) {
+    if (result.rewards.length > 0) {
+      setCelebrations((current) => [
+        ...result.rewards,
+        ...current.filter((shown) => !result.rewards.some((reward) => reward.id === shown.id)),
+      ]);
+    }
+    if (result.hatch) {
+      setHatches((current) => [
+        result.hatch!,
+        ...current.filter(
+          (shown) =>
+            shown.petId !== result.hatch!.petId || shown.variant !== result.hatch!.variant,
+        ),
+      ]);
+    }
   }
 
   function handleLog(event: FormEvent<HTMLFormElement>) {
@@ -164,8 +195,8 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-6 py-10">
-      <header className="flex items-start justify-between gap-6">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10">
+      <header className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-6">
           <nav className="flex gap-4 text-sm font-medium">
             <Link href="/" className="text-primary">
@@ -190,21 +221,32 @@ export default function Home() {
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <div className="flex items-center gap-3">
-            <p className="text-sm font-medium text-accent">
-              {character.streakDays} day streak
-            </p>
+        <div className="flex flex-col items-end gap-2 self-end sm:self-auto">
+          <div className="flex items-center gap-2">
+            <div className="text-right">
+              <p className="text-sm font-medium text-accent">
+                {character.streakDays} day streak
+              </p>
+              <p className="text-xs text-muted">any healthy habit</p>
+            </div>
             <Link
               href="/character"
               aria-label="Open character profile"
-              className="character-bob block shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <CharacterSprite equipped={equipped} size={64} decorative />
+              <CharacterSprite
+                equipped={equipped}
+                pet={equippedPet}
+                petVariant={equippedVariant}
+                size={64}
+                decorative
+              />
             </Link>
           </div>
           {distanceLabel ? (
-            <p className="text-right text-sm text-muted">{distanceLabel}</p>
+            <p className="max-w-44 text-right text-xs text-muted sm:max-w-none sm:text-sm">
+              {distanceLabel}
+            </p>
           ) : null}
         </div>
       </header>
@@ -238,6 +280,177 @@ export default function Home() {
           </Link>
         </section>
       ))}
+
+      {hatches.map((hatch) => {
+        const pet = pets.find((item) => item.id === hatch.petId);
+        const color =
+          hatch.variant === "alt" ? "Alt color" : hatch.variant === "shiny" ? "Shiny" : "Base color";
+        return (
+          <section
+            key={`${hatch.petId}-${hatch.variant}`}
+            role="status"
+            className="flex flex-col gap-3 rounded-2xl border border-accent bg-accent/10 p-5"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <h2 className="text-lg font-semibold text-accent">
+                {color} {pet?.name ?? "Pet"} hatched
+              </h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setHatches((current) =>
+                    current.filter(
+                      (shown) =>
+                        shown.petId !== hatch.petId || shown.variant !== hatch.variant,
+                    ),
+                  )
+                }
+                className="text-sm font-medium text-muted hover:text-foreground"
+              >
+                Dismiss
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEquippedPet(hatch.petId, hatch.variant);
+                setHatches((current) =>
+                  current.filter(
+                    (shown) => shown.petId !== hatch.petId || shown.variant !== hatch.variant,
+                  ),
+                );
+              }}
+              className="self-start text-sm font-medium text-primary"
+            >
+              Equip
+            </button>
+          </section>
+        );
+      })}
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold text-foreground">Purses</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {purses.map((purse) => {
+            const remainingDays = daysUntil(purse.expiresOn, todayStartMs);
+            const expiringSoon = remainingDays < 14;
+            const used = percentUsed(purse);
+
+            return (
+              <article
+                key={purse.id}
+                className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-semibold text-foreground">
+                      {purse.name}
+                    </h3>
+                    <p className="mt-1 text-sm text-muted capitalize">
+                      {purse.category.replace("-", " ")}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-xl font-semibold text-foreground">
+                      {currency.format(purse.balance)}
+                    </p>
+                    <p className="text-xs text-muted">remaining</p>
+                  </div>
+                </div>
+
+                <ProgressMeter label="Used" value={`${used}% used`} percent={used} />
+
+                <p
+                  className={
+                    expiringSoon
+                      ? "text-sm font-medium text-warning"
+                      : "text-sm text-muted"
+                  }
+                >
+                  {remainingDays === 0
+                    ? `Expires today`
+                    : expiringSoon
+                      ? `Expires ${formatDate(purse.expiresOn)} · ${remainingDays} days left`
+                      : `Expires ${formatDate(purse.expiresOn)}`}
+                </p>
+
+                <div>
+                  <p className="text-xs font-medium tracking-wide text-muted uppercase">
+                    Eligible items
+                  </p>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {purse.eligibleItems.map((item) => (
+                      <li
+                        key={item}
+                        className="rounded-full bg-background px-2.5 py-1 text-xs text-foreground"
+                      >
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <Insights purses={purses} transactions={transactions} todayStartMs={todayStartMs} />
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold text-foreground">
+          Recent transactions
+        </h2>
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
+          {transactions.map((transaction) => {
+            const declined = transaction.status === "declined";
+
+            return (
+              <li
+                key={transaction.id}
+                className="flex flex-col gap-2 bg-surface px-5 py-4 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium text-foreground">
+                    {transaction.merchant}
+                  </p>
+                  <p className="mt-1 text-sm text-muted">
+                    {transaction.item} · {purseNames.get(transaction.purseId)} ·{" "}
+                    {formatDateTime(transaction.occurredAt)}
+                  </p>
+                  {declined && transaction.declineReason ? (
+                    <p className="mt-1 text-sm text-danger">
+                      {transaction.declineReason}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-3 sm:flex-col sm:items-end">
+                  <p
+                    className={
+                      declined
+                        ? "font-medium text-muted line-through"
+                        : "font-medium text-foreground"
+                    }
+                  >
+                    -{currency.format(transaction.amount)}
+                  </p>
+                  <span
+                    className={
+                      declined
+                        ? "rounded-full bg-danger/10 px-2.5 py-1 text-xs font-medium text-danger"
+                        : "rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+                    }
+                  >
+                    {declined ? "Declined" : "Approved"}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <MilesWeekChart logs={logs} today={today} />
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-foreground">Log activity</h2>
@@ -300,130 +513,59 @@ export default function Home() {
               </li>
             ))}
           </ul>
-        </form>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-foreground">Purses</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {purses.map((purse) => {
-            const remainingDays = daysUntil(purse.expiresOn, todayStartMs);
-            const expiringSoon = remainingDays < 14;
-            const used = percentUsed(purse);
-
-            return (
-              <article
-                key={purse.id}
-                className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-semibold text-foreground">
-                      {purse.name}
-                    </h3>
-                    <p className="mt-1 text-sm text-muted capitalize">
-                      {purse.category.replace("-", " ")}
-                    </p>
-                  </div>
-                  <p className="text-xl font-semibold text-foreground">
-                    {currency.format(purse.balance)}
-                  </p>
-                </div>
-
-                <div>
-                  <div className="h-2 overflow-hidden rounded-full bg-border">
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            {eggLine ? <p className="text-sm text-foreground">{eggLine}</p> : null}
+            {habitRewards
+              .filter((reward) => rewardConditions(reward).length === 1)
+              .map((reward) => {
+                const cosmetic = cosmetics.find((item) => item.id === reward.cosmeticId);
+                if (reward.id === "reward-sunrise") {
+                  if (!isHabitRewardUnlocked(reward, totals)) return null;
+                  return (
                     <div
-                      className="h-full bg-primary"
-                      style={{ width: `${used}%` }}
+                      key={reward.id}
+                      className="flex items-baseline justify-between gap-3 text-xs"
+                    >
+                      <span className="min-w-0 text-foreground">
+                        {cosmetic?.name ?? "Sunrise Backdrop"}
+                      </span>
+                      <span className="shrink-0 text-muted">Complete</span>
+                    </div>
+                  );
+                }
+                const condition = rewardConditions(reward)[0];
+                const current = totals[condition.habit];
+                const goal = condition.threshold;
+                return (
+                  <ProgressMeter
+                    key={reward.id}
+                    label={cosmetic?.name ?? "Reward"}
+                    value={`${formatAmount(current)} / ${formatAmount(goal)} ${unitFor(condition.habit)}`}
+                    percent={(current / goal) * 100}
+                    complete={current >= goal}
+                  />
+                );
+              })}
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-foreground">Knight Costume</p>
+              {rewardConditions(habitRewards.find((reward) => reward.id === "reward-knight")!).map(
+                (condition) => {
+                  const current = totals[condition.habit];
+                  const goal = condition.threshold;
+                  return (
+                    <ProgressMeter
+                      key={condition.habit}
+                      label={habitLabels[condition.habit]}
+                      value={`${formatAmount(current)} / ${formatAmount(goal)} ${unitFor(condition.habit)}`}
+                      percent={(current / goal) * 100}
+                      complete={current >= goal}
                     />
-                  </div>
-                  <p className="mt-2 text-xs text-muted">{used}% used</p>
-                </div>
-
-                <p
-                  className={
-                    expiringSoon
-                      ? "text-sm font-medium text-warning"
-                      : "text-sm text-muted"
-                  }
-                >
-                  {expiringSoon
-                    ? `Expires ${formatDate(purse.expiresOn)} · ${remainingDays} days left`
-                    : `Expires ${formatDate(purse.expiresOn)}`}
-                </p>
-
-                <div>
-                  <p className="text-xs font-medium tracking-wide text-muted uppercase">
-                    Eligible items
-                  </p>
-                  <ul className="mt-2 flex flex-wrap gap-2">
-                    {purse.eligibleItems.map((item) => (
-                      <li
-                        key={item}
-                        className="rounded-full bg-background px-2.5 py-1 text-xs text-foreground"
-                      >
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-foreground">
-          Recent transactions
-        </h2>
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
-          {transactions.map((transaction) => {
-            const declined = transaction.status === "declined";
-
-            return (
-              <li
-                key={transaction.id}
-                className="flex flex-col gap-2 bg-surface px-5 py-4 sm:flex-row sm:items-start sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-foreground">
-                    {transaction.merchant}
-                  </p>
-                  <p className="mt-1 text-sm text-muted">
-                    {transaction.item} · {purseNames.get(transaction.purseId)} ·{" "}
-                    {formatDateTime(transaction.occurredAt)}
-                  </p>
-                  {declined && transaction.declineReason ? (
-                    <p className="mt-1 text-sm text-danger">
-                      {transaction.declineReason}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-3 sm:flex-col sm:items-end">
-                  <p
-                    className={
-                      declined
-                        ? "font-medium text-muted line-through"
-                        : "font-medium text-foreground"
-                    }
-                  >
-                    {currency.format(transaction.amount)}
-                  </p>
-                  <span
-                    className={
-                      declined
-                        ? "rounded-full bg-danger/10 px-2.5 py-1 text-xs font-medium text-danger"
-                        : "rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
-                    }
-                  >
-                    {declined ? "Declined" : "Approved"}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  );
+                },
+              )}
+            </div>
+          </div>
+        </form>
       </section>
 
       <ResetDemoButton onReset={() => setCelebrations([])} />

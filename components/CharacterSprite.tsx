@@ -1,4 +1,26 @@
-import { character, type CosmeticSlot, type EquippedSlots } from "@/lib/data";
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { PetArt } from "@/components/PetSprite";
+import {
+  character,
+  type CosmeticSlot,
+  type EquippedSlots,
+  type PetId,
+  type PetVariant,
+} from "@/lib/data";
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => setReduced(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+  return reduced;
+}
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -77,10 +99,14 @@ function hairBoxes(style: string): Box[] {
 
 export function CharacterSprite({
   equipped,
+  pet = null,
+  petVariant = "base",
   size = 240,
   decorative = false,
 }: {
   equipped: EquippedSlots;
+  pet?: PetId | null;
+  petVariant?: PetVariant;
   size?: number;
   decorative?: boolean;
 }) {
@@ -96,7 +122,9 @@ export function CharacterSprite({
   const shirt = hidden.includes("shirt") ? null : equipped.shirt;
   const pants = hidden.includes("pants") ? null : equipped.pants;
   const hat = hidden.includes("hat") ? null : equipped.hat;
-  const width = Math.round((size * 64) / 80);
+  const sceneX = pet ? -6 : 0;
+  const sceneWidth = pet ? 116 : 64;
+  const width = Math.round((size * sceneWidth) / 80);
 
   const torso: Box = female
     ? { x: 28, y: 38, w: 8, h: 12 }
@@ -125,6 +153,8 @@ export function CharacterSprite({
     { x: 24, y: 28, w: 2, h: 4 },
     { x: 38, y: 28, w: 2, h: 4 },
   ];
+  const reducedMotion = useReducedMotion();
+  const skyId = useId().replace(/:/g, "");
   const backgroundId = equipped.background;
   const shirtStyle = wearableStyle(shirt);
   const pantsStyle = wearableStyle(pants);
@@ -134,32 +164,63 @@ export function CharacterSprite({
 
   return (
     <svg
-      viewBox="0 0 64 80"
+      viewBox={`${sceneX} 0 ${sceneWidth} 80`}
       width={width}
       height={size}
       role={decorative ? undefined : "img"}
       aria-hidden={decorative ? true : undefined}
       aria-label={decorative ? undefined : `${character.name}, ${bodyType}`}
+      className="character-squat"
       shapeRendering="crispEdges"
       style={{ imageRendering: "pixelated" }}
     >
       {backgroundId === "cosmetic-sunrise" ? (
         <>
-          <rect width="64" height="80" fill="#8ecae6" />
-          <rect y="52" width="64" height="28" fill="#f4d35e" />
-          <rect y="68" width="64" height="12" fill="#e9c46a" />
-          <rect x="8" y="12" width="10" height="10" fill="#ffe66d" />
-          <rect x="40" y="16" width="14" height="4" fill="#f8fafc" />
-          <rect x="42" y="14" width="8" height="3" fill="#f8fafc" />
+          <defs>
+            <linearGradient id={skyId} x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stopColor="#f4a261" />
+              <stop offset="38%" stopColor="#f6c56b" />
+              <stop offset="100%" stopColor="#f6b7a0" />
+            </linearGradient>
+          </defs>
+          <rect x={sceneX} width={sceneWidth} height="80" fill={`url(#${skyId})`} />
+          <rect x={sceneX} y="56" width={sceneWidth} height="12" fill="#f4d35e" />
+          <rect x={sceneX} y="68" width={sceneWidth} height="12" fill="#e09a3e" />
+          <rect x="8" y="12" width="10" height="10" fill="#ffe08a" />
+          <rect x="40" y="16" width="14" height="4" fill="#ffe6c2" />
+          <rect x="42" y="14" width="8" height="3" fill="#fff1d6" />
+          {pet ? (
+            <>
+              <rect x="86" y="10" width="16" height="4" fill="#ffe6c2" />
+              <rect x="90" y="8" width="8" height="3" fill="#fff1d6" />
+              <rect x="2" y="62" width="1" height="6" fill="#7dae4a" />
+              <rect x="4" y="64" width="1" height="4" fill="#6b9a3e" />
+              <rect x="100" y="61" width="1" height="7" fill="#7dae4a" />
+              <rect x="102" y="64" width="1" height="4" fill="#6b9a3e" />
+            </>
+          ) : null}
         </>
       ) : (
         <>
-          <rect width="64" height="80" fill="#e4e4e7" />
-          <rect y="68" width="64" height="12" fill="#a1a1aa" />
+          <rect x={sceneX} width={sceneWidth} height="80" fill="#e4e4e7" />
+          <rect x={sceneX} y="68" width={sceneWidth} height="12" fill="#a1a1aa" />
         </>
       )}
 
-      {[head, neck, ...ears, ...arms, torso, ...legs].map((box) => (
+      <g className="squat-upper">
+      {reducedMotion ? null : (
+        <animateTransform
+          attributeName="transform"
+          type="translate"
+          values="0 0; 0 0; 0 10; 0 10; 0 0"
+          keyTimes="0; 0.4; 0.52; 0.66; 1"
+          dur="2.5s"
+          repeatCount="indefinite"
+          calcMode="spline"
+          keySplines="0.4 0 0.2 1; 0.3 0 0.2 1; 0.4 0 0.2 1; 0.2 0 0.4 1"
+        />
+      )}
+      {[head, neck, ...ears, ...arms, torso].map((box) => (
         <Block key={`outline-${box.x}-${box.y}`} box={box} fill={outline} />
       ))}
 
@@ -184,23 +245,58 @@ export function CharacterSprite({
         box={{ x: torso.x + 1, y: torso.y, w: torso.w - 2, h: torso.h }}
         fill={skinTone}
       />
-      {legs.map((leg) => (
-        <g key={`leg-${leg.x}`}>
-          <Block box={{ ...leg, x: leg.x + 1, w: leg.w - 2 }} fill={skinTone} />
-          <Block box={{ x: leg.x + leg.w - 2, y: leg.y, w: 1, h: leg.h }} fill={skinShade} />
-        </g>
-      ))}
-
-      {pants
-        ? legs.map((leg) => (
-            <g key={`pants-${leg.x}`}>
-              <Block box={{ x: leg.x, y: leg.y, w: leg.w, h: 12 }} fill={pantsStyle.fill} />
-              <Block box={{ x: leg.x, y: leg.y, w: leg.w, h: 1 }} fill={pantsStyle.accent} />
-              <Block box={{ x: leg.x + leg.w - 1, y: leg.y, w: 1, h: 12 }} fill={pantsStyle.accent} />
-              <Block box={{ x: leg.x, y: leg.y + 11, w: leg.w, h: 1 }} fill={pantsStyle.accent} />
+      {legs.map((leg, index) => {
+        const thigh = 8;
+        return (
+          <g
+            key={`leg-${leg.x}`}
+            className={index === 0 ? "squat-leg squat-leg-left" : "squat-leg squat-leg-right"}
+          >
+            <Block box={{ x: leg.x, y: leg.y, w: leg.w, h: thigh }} fill={outline} />
+            <Block box={{ x: leg.x + 1, y: leg.y, w: leg.w - 2, h: thigh }} fill={skinTone} />
+            {pants ? (
+              <>
+                <Block box={{ x: leg.x, y: leg.y, w: leg.w, h: thigh }} fill={pantsStyle.fill} />
+                <Block box={{ x: leg.x, y: leg.y, w: leg.w, h: 1 }} fill={pantsStyle.accent} />
+              </>
+            ) : null}
+            {knight ? (
+              <Block box={{ x: leg.x, y: leg.y, w: leg.w, h: thigh }} fill={costumeStyle.fill} />
+            ) : null}
+            <g className="squat-shin">
+              <Block box={{ x: leg.x, y: leg.y + thigh, w: leg.w, h: leg.h - thigh }} fill={outline} />
+              <Block
+                box={{ x: leg.x + 1, y: leg.y + thigh, w: leg.w - 2, h: leg.h - thigh }}
+                fill={skinTone}
+              />
+              {pants ? (
+                <>
+                  <Block box={{ x: leg.x, y: leg.y + thigh, w: leg.w, h: 4 }} fill={pantsStyle.fill} />
+                  <Block
+                    box={{ x: leg.x + leg.w - 1, y: leg.y + thigh, w: 1, h: 4 }}
+                    fill={pantsStyle.accent}
+                  />
+                </>
+              ) : null}
+              {knight ? (
+                <>
+                  <Block
+                    box={{ x: leg.x, y: leg.y + thigh, w: leg.w, h: leg.h - thigh }}
+                    fill={costumeStyle.fill}
+                  />
+                  <Block box={{ x: leg.x, y: leg.y + thigh, w: leg.w, h: 2 }} fill={steelLight} />
+                </>
+              ) : null}
+              {equipped.shoes ? (
+                <>
+                  <Block box={{ x: leg.x - 1, y: 62, w: leg.w + 2, h: 6 }} fill={shoeStyle.fill} />
+                  <Block box={{ x: leg.x - 1, y: 66, w: leg.w + 2, h: 2 }} fill={shoeStyle.accent} />
+                </>
+              ) : null}
             </g>
-          ))
-        : null}
+          </g>
+        );
+      })}
 
       {shirt ? (
         <>
@@ -260,23 +356,7 @@ export function CharacterSprite({
           ))}
           <Block box={{ x: torso.x - 1, y: 48, w: torso.w + 2, h: 2 }} fill={beltLeather} />
           <Block box={{ x: 31, y: 48, w: 2, h: 2 }} fill={buckleGold} />
-          {legs.map((leg) => (
-            <g key={`greave-${leg.x}`}>
-              <Block box={{ x: leg.x, y: 50, w: leg.w, h: 12 }} fill={costumeStyle.fill} />
-              <Block box={{ x: leg.x, y: 55, w: leg.w, h: 2 }} fill={steelLight} />
-              <Block box={{ x: leg.x + leg.w - 1, y: 50, w: 1, h: 12 }} fill={costumeStyle.accent} />
-            </g>
-          ))}
         </>
-      ) : null}
-
-      {equipped.shoes ? (
-        legs.map((leg) => (
-          <g key={`shoe-${leg.x}`}>
-            <Block box={{ x: leg.x - 1, y: 62, w: leg.w + 2, h: 6 }} fill={shoeStyle.fill} />
-            <Block box={{ x: leg.x - 1, y: 66, w: leg.w + 2, h: 2 }} fill={shoeStyle.accent} />
-          </g>
-        ))
       ) : null}
 
       <Block box={{ x: 29, y: 27, w: 2, h: 1 }} fill={hair} />
@@ -321,6 +401,27 @@ export function CharacterSprite({
           <Block box={{ x: 25, y: 16, w: 14, h: 6 }} fill={hatStyle.fill} />
           <Block box={{ x: 22, y: 22, w: 20, h: 3 }} fill={hatStyle.accent} />
         </>
+      ) : null}
+      </g>
+      {pet ? (
+        <g transform="translate(46, 29)">
+          <rect x="8" y="38" width="24" height="2" fill="#c9953a" opacity="0.45" />
+          <g className={`pet-idle pet-idle-${pet}`}>
+            {reducedMotion || pet !== "frog" ? null : (
+              <animateTransform
+                attributeName="transform"
+                type="translate"
+                values="0 0; 0 0; 0 -12; 0 -12; 0 0"
+                keyTimes="0; 0.4; 0.52; 0.66; 1"
+                dur="2.5s"
+                repeatCount="indefinite"
+                calcMode="spline"
+                keySplines="0.4 0 0.2 1; 0.3 0 0.2 1; 0.4 0 0.2 1; 0.2 0 0.4 1"
+              />
+            )}
+            <PetArt id={pet} variant={petVariant} />
+          </g>
+        </g>
       ) : null}
     </svg>
   );
