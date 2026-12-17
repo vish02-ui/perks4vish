@@ -1,23 +1,39 @@
 # Perks4Vish
 
-Perks4Vish is a gamified benefits-wallet prototype. It shows a few benefit purses, what they can buy, and when they expire, then turns healthy habits into a small pet game.
+A gamified benefits wallet prototype. Perks4Vish combines a
+multi-purse benefits wallet with a healthy-habits game, built
+on one thesis: benefit dollars get used, and healthy actions
+repeat, when progress is visible and rewarding.
 
-Each purse has a remaining balance, eligible items, and an expiry. Approved purchases feed the spending insights. You pick one pet and earn its egg by logging healthy habits, one action per habit each day. Walking miles hatches that egg. A second egg of the same pet is the alt color, and a third is the shiny, hatched at double miles.
+## What it does
 
-## Run it locally
+**Wallet**
+- Four benefit purses (Healthy Meals, Commuter Pass, Wellness
+  Rewards, Holiday Gift Card) with remaining balances, eligible
+  items, and expiry dates with days-left warnings
+- Transactions with approved/declined status and plain-language
+  decline reasons (alcohol is not eligible for Healthy Meals)
+- Insights: spending-by-category donut, balance-by-purse bar,
+  expiring-soon callout for balances at risk
 
-```bash
-npm install
-npm run dev
-```
+**Healthy habits game**
+- Log miles, sleep, food, water, annual checkup, and flu shot
+- Pixel character with cosmetics, streaks, and a weekly miles chart
+- Costume rewards with trivia as the reward, never a quiz:
+  Caveman Outfit at 50 miles, Knight Costume for annual
+  checkup + flu shot ("armor maintenance")
+- Nine collectible pets, popularity-priced from Frog to Dragon.
+  Pick a pet, earn its egg by completing that pet's own task
+  (log sleep 5 nights for a Bunny egg), then hatch it by
+  walking miles. Alt colors come from a second egg, shiny
+  from a third egg hatched at double miles. Each species' egg
+  has its own pattern and colors.
 
-Open [http://localhost:3000](http://localhost:3000). The wallet is the home page, and the character, pets, and cosmetics are at `/character`.
+## Why
 
-```bash
-npm run build
-npm start
-```
-
-## Prototype
-
-This is a prototype with seed data stored in the browser. It does not connect to a benefits provider, and it is not a production wallet.
+Benefits platforms lose users to forgetting, confusion, and
+silent expiration. Perks4Vish attacks all three: expiry
+callouts, eligibility chips, decline reasons, and a collection
+loop that gives every healthy habit a job. Sleep, food, and
+water earn eggs; miles hatch them; preventive care unlocks
+compound rewards. No habit is a dead-end stat.

@@ -8,9 +8,12 @@ import {
   habitProgress,
   habitRewards,
   habitTotalsFrom,
-  actionsToEarn,
+  dayQualifies,
+  habitTotalsOnDate,
   hatchMiles,
   isHabitRewardUnlocked,
+  onceTasksMet,
+  taskDays,
   nextVariant,
   pets,
   seedCollection,
@@ -39,7 +42,7 @@ type ActivitySnapshot = {
   eggTracks: EggTracks;
 };
 
-const STORAGE_VERSION = 4;
+const STORAGE_VERSION = 5;
 
 const STORAGE_KEY = "perks4vish-demo";
 
@@ -115,15 +118,21 @@ function parsePets(
 
 const variantIds: PetVariant[] = ["base", "alt", "shiny"];
 
-function parseTrack(value: unknown, maxActions: number, maxMiles: number): EggTrack | null {
+function parseTrack(value: unknown, maxDays: number, maxMiles: number): EggTrack | null {
   if (!isRecord(value)) return null;
-  if (typeof value.actions !== "number" || typeof value.miles !== "number") return null;
-  if (!Number.isFinite(value.actions) || !Number.isFinite(value.miles)) return null;
-  if (value.actions < 0 || value.miles < 0) return null;
-  const actions = Math.min(value.actions, maxActions);
+  if (typeof value.days !== "number" || typeof value.miles !== "number") return null;
+  if (!Number.isFinite(value.days) || !Number.isFinite(value.miles)) return null;
+  if (value.days < 0 || value.miles < 0) return null;
+  if (!Array.isArray(value.countedOn)) return null;
+  const countedOn: string[] = [];
+  for (const date of value.countedOn) {
+    if (typeof date !== "string" || date.length === 0) return null;
+    if (!countedOn.includes(date)) countedOn.push(date);
+  }
+  const days = Math.min(value.days, maxDays);
+  const earned = value.earned === true && days >= maxDays;
   const miles = Math.min(value.miles, maxMiles);
-  const earned = actions >= maxActions || value.earned === true;
-  return { actions, earned, miles: earned ? miles : 0 };
+  return { days, earned, miles: earned ? miles : 0, countedOn };
 }
 
 function parseCollection(
@@ -163,13 +172,14 @@ function parseCollection(
     if (!isRecord(tracks)) return null;
     const parsed = {} as Record<PetVariant, EggTrack>;
     for (const variant of variantIds) {
-      const track = parseTrack(tracks[variant], actionsToEarn(pet.tier), hatchMiles(pet, variant));
+      const track = parseTrack(tracks[variant], taskDays(pet.id, variant), hatchMiles(pet, variant));
       if (!track) return null;
       if (variants.includes(variant)) {
         parsed[variant] = {
-          actions: actionsToEarn(pet.tier),
+          days: taskDays(pet.id, variant),
           earned: true,
           miles: hatchMiles(pet, variant),
+          countedOn: track.countedOn,
         };
       } else {
         parsed[variant] = track;
@@ -207,6 +217,7 @@ function parseSnapshot(raw: string): ActivitySnapshot | null {
       (value.version !== 1 &&
         value.version !== 2 &&
         value.version !== 3 &&
+        value.version !== 4 &&
         value.version !== STORAGE_VERSION)
     ) {
       return null;
@@ -250,7 +261,7 @@ function parseSnapshot(raw: string): ActivitySnapshot | null {
       const parsed = parseCollection(value);
       if (!parsed) return null;
       collection = parsed;
-    } else if (value.version === 2 || value.version === 3) {
+    } else if (value.version === 2 || value.version === 3 || value.version === 4) {
       const petsState = parsePets(value);
       if (!petsState) return null;
       collection = seedCollection(petsState.ownedPetIds);
@@ -328,6 +339,10 @@ function applyRelativeSeed(today: Date): boolean {
   return false;
 }
 
+export function getActivitySnapshot(): ActivitySnapshot {
+  return snapshot;
+}
+
 export function useActivity() {
   const value = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   useLayoutEffect(() => {
@@ -360,9 +375,7 @@ export function logHabit(
     amount,
     loggedOn,
   };
-  const alreadyLoggedToday = snapshot.logs.some(
-    (log) => log.habit === habit && log.loggedOn === loggedOn,
-  );
+  const logs = [entry, ...snapshot.logs];
   let { activeTarget, eggTracks, ownedPetIds, ownedVariants } = snapshot;
   let hatch: HatchedEgg | null = null;
   if (activeTarget !== null && amount > 0) {
@@ -370,14 +383,19 @@ export function logHabit(
     const variant = pet ? nextVariant(ownedVariants[activeTarget]) : null;
     if (pet && variant) {
       const track = eggTracks[activeTarget][variant];
-      const actionGoal = actionsToEarn(pet.tier);
+      const dayGoal = taskDays(pet.id, variant);
       const mileGoal = hatchMiles(pet, variant);
       let nextTrack = track;
       if (!track.earned) {
-        if (!alreadyLoggedToday) {
-          const actions = Math.min(actionGoal, track.actions + 1);
-          nextTrack = { actions, earned: actions >= actionGoal, miles: 0 };
+        const day = habitTotalsOnDate(logs, loggedOn);
+        let days = track.days;
+        let countedOn = track.countedOn;
+        if (dayQualifies(pet.id, day) && !countedOn.includes(loggedOn) && days < dayGoal) {
+          days += 1;
+          countedOn = [...countedOn, loggedOn];
         }
+        const earned = days >= dayGoal && onceTasksMet(pet.id, logs);
+        nextTrack = { days, countedOn, earned, miles: 0 };
       } else if (habit === "miles-walked") {
         const miles = Math.min(mileGoal, track.miles + amount);
         nextTrack = { ...track, miles };
@@ -406,7 +424,7 @@ export function logHabit(
     ownedVariants,
     activeTarget,
     eggTracks,
-    logs: [entry, ...snapshot.logs],
+    logs,
   });
 
   return {

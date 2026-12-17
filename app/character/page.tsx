@@ -7,20 +7,23 @@ import {
   cosmeticColor,
   slotsHiddenByCostume,
 } from "@/components/CharacterSprite";
+import { DemoHelp } from "@/components/demo-help";
 import { PetEgg } from "@/components/PetEgg";
 import { PetSprite } from "@/components/PetSprite";
 import { ResetDemoButton } from "@/components/reset-demo";
 import {
   character,
   cosmetics,
-  actionsToEarn,
+  earnProgressLabel,
   habitRewards,
   hatchMiles,
+  hatchProgressLabel,
   isHabitRewardUnlocked,
   nextVariant,
   pets,
   petVariants,
   rewardConditions,
+  taskDays,
   variantLabel,
   type Cosmetic,
   type CosmeticSlot,
@@ -100,13 +103,10 @@ function requirementLabel(item: Cosmetic, totals: HabitTotals): string | null {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function formatMiles(miles: number): string {
-  return Number.isInteger(miles) ? String(miles) : miles.toFixed(1);
-}
-
 export default function CharacterPage() {
   const {
     totals,
+    logs,
     equipped,
     ownedVariants,
     equippedPet,
@@ -117,6 +117,17 @@ export default function CharacterPage() {
 
   function toggleEquip(item: Cosmetic) {
     if (!isOwned(item, totals)) return;
+    const costumeHidesSlot =
+      equipped.costume !== null &&
+      slotsHiddenByCostume(equipped.costume).includes(item.slot);
+    if (costumeHidesSlot) {
+      setEquipped({
+        ...equipped,
+        costume: null,
+        [item.slot]: item.id,
+      });
+      return;
+    }
     setEquipped({
       ...equipped,
       [item.slot]: equipped[item.slot] === item.id ? null : item.id,
@@ -132,13 +143,14 @@ export default function CharacterPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10">
-      <nav className="flex gap-4 text-sm font-medium">
+      <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium">
         <Link href="/" className="text-muted hover:text-foreground">
           Wallet
         </Link>
         <Link href="/character" className="text-primary">
           Character
         </Link>
+        <DemoHelp />
       </nav>
 
       <section className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-6 sm:px-6 sm:py-8">
@@ -169,21 +181,97 @@ export default function CharacterPage() {
             <span className="font-medium text-accent">
               {character.streakDays} day streak
             </span>
-            <span className="mt-1 block text-xs">any healthy habit</span>
+            <span className="mt-1 block text-xs">any healthy habit, today counts</span>
           </p>
         </div>
       </section>
 
+      <section className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold text-foreground">Cosmetics</h2>
+          <p className="text-sm leading-6 text-muted">
+            Knight hides shirt, pants, and hat. Caveman hides shirt and pants, and the hat
+            stays. Tap a hidden item to remove the costume and equip that item.
+          </p>
+        </div>
+        {slots.map((slot) => {
+          const items = cosmetics.filter((item) => item.slot === slot);
+          if (items.length === 0) return null;
+
+          return (
+            <div key={slot} className="flex flex-col gap-3">
+              <h3 className="text-xs font-medium tracking-wide text-muted uppercase">
+                {slotLabels[slot]}
+              </h3>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {items.map((item) => {
+                  const owned = isOwned(item, totals);
+                  const requirement = requirementLabel(item, totals);
+                  const isEquipped = equipped[item.slot] === item.id;
+                  const hiddenByCostume = isEquipped && hiddenSlots.includes(item.slot);
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={!owned}
+                      aria-pressed={isEquipped}
+                      onClick={() => toggleEquip(item)}
+                      className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left ${
+                        owned
+                          ? "border-border bg-surface hover:border-primary/40"
+                          : "cursor-not-allowed border-border bg-background text-muted"
+                      } ${isEquipped && !hiddenByCostume ? "ring-2 ring-primary" : ""}`}
+                    >
+                      <span
+                        className="h-12 w-12 shrink-0 rounded-lg border border-border"
+                        style={{ backgroundColor: cosmeticColor(item.id, item.slot) }}
+                      />
+                      <span className="flex min-w-0 flex-col gap-1">
+                        <span
+                          className={`text-sm font-medium ${
+                            owned ? "text-foreground" : "text-muted"
+                          }`}
+                        >
+                          {item.name}
+                        </span>
+                        {requirement ? (
+                          <span className="text-xs text-muted">{requirement}</span>
+                        ) : null}
+                        {hiddenByCostume ? (
+                          <span className="text-xs text-muted">
+                            Hidden by costume. Tap to remove the costume and equip this.
+                          </span>
+                        ) : null}
+                        {isEquipped && !hiddenByCostume ? (
+                          <span className="text-xs font-medium text-primary">Equipped</span>
+                        ) : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      <div className="grid items-start gap-10 lg:grid-cols-2">
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-foreground">Pets</h2>
         <p className="text-sm leading-6 text-muted">
-          Pick one pet and earn its egg with one action per healthy habit each day. Common pets take 5
-          actions, Rare pets 12, Epic 25, and Legendary 40. Once that egg is earned, it
-          sits in the incubator and walking miles hatches it at the pet&apos;s price. Alt
-          is a second egg of the same pet, hatched at the same miles. Shiny is a third
-          egg, gold, hatched at double miles. Progress stays if you switch targets.
+          Pick one pet and earn its egg by completing that pet&apos;s task. A day counts once,
+          using that day&apos;s total. Frog walks at least 1 mile on 5 days, Bunny logs sleep
+          on 5 nights, Pig logs food on 5 days, Parrot logs water on 10 days, Cat sleeps
+          7+ hours on 10 nights, Eagle walks 3+ miles on 10 days, Dog walks 2+ miles on
+          20 days, Horse logs sleep, food, and water on 15 days, and Dragon logs every
+          habit on 30 days, including an annual checkup and a flu shot once each. Alt
+          color repeats the same task. Shiny repeats it for twice as many days. Once the
+          egg is earned, walking miles hatches it. Shiny hatches at double miles.
+          Progress counts only while that pet is your target. Switching targets keeps
+          each pet&apos;s progress. Past habit history does not fill in a new target.
         </p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
           {pets.map((pet) => {
             const owned = ownedVariants[pet.id] ?? [];
             const baseOwned = owned.includes("base");
@@ -232,33 +320,52 @@ export default function CharacterPage() {
                   {petVariants.map((variant) => {
                     const hatched = owned.includes(variant);
                     const isNext = upcoming === variant;
+                    const blocked =
+                      !hatched &&
+                      ((variant === "alt" && !owned.includes("base")) ||
+                        (variant === "shiny" && !owned.includes("alt")));
+                    const reason =
+                      variant === "shiny"
+                        ? "Hatch the alt color first"
+                        : "Hatch the base color first";
+                    const body = (
+                      <>
+                        <PetEgg id={pet.id} variant={variant} size={18} decorative />
+                        <span className="min-w-0">
+                          <span
+                            className={`block text-xs ${hatched ? "text-foreground" : "text-muted"}`}
+                          >
+                            {variantLabel(pet, variant)}
+                          </span>
+                          {blocked ? (
+                            <span className="mt-1 block text-xs text-muted">{reason}</span>
+                          ) : hatched ? (
+                            <span className="mt-1 block text-xs font-medium text-primary">
+                              {isEquipped && equippedVariant === variant ? "Equipped" : "Hatched"}
+                            </span>
+                          ) : isTarget && isNext ? (
+                            <span className="mt-1 block text-xs font-medium text-primary">
+                              Target
+                            </span>
+                          ) : null}
+                        </span>
+                      </>
+                    );
                     return (
                       <li key={variant}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            hatched ? setEquippedPet(pet.id, variant) : setActiveTarget(pet.id)
-                          }
-                          className="flex w-full items-start gap-2 text-left"
-                        >
-                          <PetEgg id={pet.id} variant={variant} size={18} decorative />
-                          <span className="min-w-0">
-                            <span
-                              className={`block text-xs ${hatched ? "text-foreground" : "text-muted"}`}
-                            >
-                              {variantLabel(pet, variant)}
-                            </span>
-                            {hatched ? (
-                              <span className="mt-1 block text-xs font-medium text-primary">
-                                {isEquipped && equippedVariant === variant ? "Equipped" : "Hatched"}
-                              </span>
-                            ) : isTarget && isNext ? (
-                              <span className="mt-1 block text-xs font-medium text-primary">
-                                Target
-                              </span>
-                            ) : null}
-                          </span>
-                        </button>
+                        {blocked ? (
+                          <div className="flex w-full items-start gap-2 text-left">{body}</div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              hatched ? setEquippedPet(pet.id, variant) : setActiveTarget(pet.id)
+                            }
+                            className="flex w-full items-start gap-2 text-left"
+                          >
+                            {body}
+                          </button>
+                        )}
                       </li>
                     );
                   })}
@@ -269,71 +376,11 @@ export default function CharacterPage() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-6">
-        <h2 className="text-lg font-semibold text-foreground">Cosmetics</h2>
-        {slots.map((slot) => {
-          const items = cosmetics.filter((item) => item.slot === slot);
-          if (items.length === 0) return null;
-
-          return (
-            <div key={slot} className="flex flex-col gap-3">
-              <h3 className="text-xs font-medium tracking-wide text-muted uppercase">
-                {slotLabels[slot]}
-              </h3>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {items.map((item) => {
-                  const owned = isOwned(item, totals);
-                  const requirement = requirementLabel(item, totals);
-                  const isEquipped = equipped[item.slot] === item.id;
-                  const hiddenByCostume = isEquipped && hiddenSlots.includes(item.slot);
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      disabled={!owned}
-                      aria-pressed={isEquipped}
-                      onClick={() => toggleEquip(item)}
-                      className={`flex flex-col items-start gap-2 rounded-2xl border px-4 py-3 text-left ${
-                        owned
-                          ? "border-border bg-surface hover:border-primary/40"
-                          : "cursor-not-allowed border-border bg-background text-muted"
-                      } ${isEquipped && !hiddenByCostume ? "ring-2 ring-primary" : ""}`}
-                    >
-                      <span
-                        className="h-3 w-3"
-                        style={{ backgroundColor: cosmeticColor(item.id, item.slot) }}
-                      />
-                      <span
-                        className={`text-sm font-medium ${
-                          owned ? "text-foreground" : "text-muted"
-                        }`}
-                      >
-                        {item.name}
-                      </span>
-                      {requirement ? (
-                        <span className="text-xs text-muted">{requirement}</span>
-                      ) : null}
-                      {hiddenByCostume ? (
-                        <span className="text-xs text-muted">Hidden by costume</span>
-                      ) : null}
-                      {isEquipped && !hiddenByCostume ? (
-                        <span className="text-xs font-medium text-primary">Equipped</span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-foreground">Incubator</h2>
         <p className="text-sm leading-6 text-muted">
-          One target at a time. Earn its egg with one action per healthy habit each day, then walk miles to hatch it.
-          Switching keeps the progress you already logged.
+          One target at a time. Earn its egg by completing the task named below, then walk
+          miles to hatch it. Switching keeps the days you already counted.
         </p>
         <div className="rounded-2xl border border-border bg-surface p-5">
           {targetPet && targetVariant && targetTrack ? (
@@ -344,8 +391,16 @@ export default function CharacterPage() {
                   <p className="text-lg font-medium text-foreground">{targetPet.name}</p>
                   <p className="mt-1 text-sm text-muted">
                     {targetTrack.earned
-                      ? `${formatMiles(targetTrack.miles)} / ${formatMiles(hatchMiles(targetPet, targetVariant))} miles`
-                      : `${targetTrack.actions} / ${actionsToEarn(targetPet.tier)} actions`}
+                      ? hatchProgressLabel(
+                          targetTrack.miles,
+                          hatchMiles(targetPet, targetVariant),
+                        )
+                      : earnProgressLabel(
+                          targetPet.id,
+                          targetVariant,
+                          targetTrack.days,
+                          logs,
+                        )}
                   </p>
                 </div>
               </div>
@@ -357,7 +412,7 @@ export default function CharacterPage() {
                       100,
                       targetTrack.earned
                         ? (targetTrack.miles / hatchMiles(targetPet, targetVariant)) * 100
-                        : (targetTrack.actions / actionsToEarn(targetPet.tier)) * 100,
+                        : (targetTrack.days / taskDays(targetPet.id, targetVariant)) * 100,
                     )}%`,
                   }}
                 />
@@ -369,7 +424,7 @@ export default function CharacterPage() {
         </div>
 
         {openPets.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             {openPets.map((pet) => {
               const selected = activeTarget === pet.id;
               const upcoming = nextVariant(ownedVariants[pet.id]);
@@ -404,6 +459,7 @@ export default function CharacterPage() {
           <p className="text-sm text-muted">Every egg has hatched.</p>
         )}
       </section>
+      </div>
 
       <ResetDemoButton />
     </main>

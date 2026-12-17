@@ -112,7 +112,7 @@ const purseSeed: Array<Omit<Purse, "expiresOn"> & { expiresInDays: number }> = [
     name: "Healthy Meals",
     balance: 186.4,
     totalIssued: 250,
-    expiresInDays: 5,
+    expiresInDays: 30,
     category: "meals",
     eligibleItems: ["groceries", "prepared meals", "produce", "dairy"],
   },
@@ -121,7 +121,7 @@ const purseSeed: Array<Omit<Purse, "expiresOn"> & { expiresInDays: number }> = [
     name: "Commuter Pass",
     balance: 42,
     totalIssued: 120,
-    expiresInDays: 45,
+    expiresInDays: 75,
     category: "transit",
     eligibleItems: ["bus fare", "train fare", "rideshare", "bike share"],
   },
@@ -130,7 +130,7 @@ const purseSeed: Array<Omit<Purse, "expiresOn"> & { expiresInDays: number }> = [
     name: "Wellness Rewards",
     balance: 0,
     totalIssued: 75,
-    expiresInDays: 134,
+    expiresInDays: 180,
     category: "wellness",
     eligibleItems: ["gym membership", "fitness classes", "sports equipment"],
   },
@@ -138,8 +138,8 @@ const purseSeed: Array<Omit<Purse, "expiresOn"> & { expiresInDays: number }> = [
     id: "purse-gift",
     name: "Holiday Gift Card",
     balance: 50,
-    totalIssued: 78,
-    expiresInDays: 180,
+    totalIssued: 100,
+    expiresInDays: 240,
     category: "gift-card",
     eligibleItems: ["retail", "dining", "entertainment"],
   },
@@ -184,7 +184,7 @@ const transactionSeed: Array<
     purseId: "purse-gift",
     merchant: "Northline Cinema",
     item: "Two movie tickets",
-    amount: 28,
+    amount: 50,
     daysAgo: 7,
     time: "19:10:00",
     status: "approved",
@@ -538,37 +538,193 @@ export const seedEquippedPet: PetId = "frog";
 
 export const petVariants: PetVariant[] = ["base", "alt", "shiny"];
 
-/** Healthy-action logs required before this tier's egg is earned. */
-export function actionsToEarn(tier: PetTier): number {
-  if (tier === "Common") return 5;
-  if (tier === "Rare") return 12;
-  if (tier === "Epic") return 25;
-  return 40;
-}
-
 /** Miles walked to hatch an earned egg. Shiny costs double. */
 export function hatchMiles(pet: PetDefinition, variant: PetVariant): number {
   return variant === "shiny" ? pet.miles * 2 : pet.miles;
 }
 
+type EggTask = {
+  /** Days for the base egg and for the alt egg. Shiny doubles this. */
+  days: number;
+  unit: "days" | "nights";
+  /** Progress line, before the count: "sleep logged 2 of 5 nights". */
+  progressLead: string;
+  phrase: (count: number, again: boolean) => string;
+  qualifies: (day: HabitTotals) => boolean;
+  /** Logged once across the whole history, not on every counted day. */
+  once?: readonly Habit[];
+};
+
+function onSpan(count: number, again: boolean, unit: string): string {
+  return `${count}${again ? " more" : ""} ${unit}`;
+}
+
+function logged(day: HabitTotals, habit: Habit, minimum = 0): boolean {
+  const total = day[habit];
+  return total > 0 && total >= minimum;
+}
+
+const eggTasks: Record<PetId, EggTask> = {
+  frog: {
+    days: 5,
+    unit: "days",
+    progressLead: "1+ mile walked",
+    phrase: (count, again) => `walk at least 1 mile on ${onSpan(count, again, "days")}`,
+    qualifies: (day) => logged(day, "miles-walked", 1),
+  },
+  bunny: {
+    days: 5,
+    unit: "nights",
+    progressLead: "sleep logged",
+    phrase: (count, again) => `log sleep on ${onSpan(count, again, "nights")}`,
+    qualifies: (day) => logged(day, "sleep-hours"),
+  },
+  pig: {
+    days: 5,
+    unit: "days",
+    progressLead: "food logged",
+    phrase: (count, again) => `log food on ${onSpan(count, again, "days")}`,
+    qualifies: (day) => logged(day, "food-logs"),
+  },
+  parrot: {
+    days: 10,
+    unit: "days",
+    progressLead: "water logged",
+    phrase: (count, again) => `log water on ${onSpan(count, again, "days")}`,
+    qualifies: (day) => logged(day, "water-intake"),
+  },
+  cat: {
+    days: 10,
+    unit: "nights",
+    progressLead: "7+ hours slept",
+    phrase: (count, again) => `sleep 7+ hours on ${onSpan(count, again, "nights")}`,
+    qualifies: (day) => logged(day, "sleep-hours", 7),
+  },
+  eagle: {
+    days: 10,
+    unit: "days",
+    progressLead: "3+ miles walked",
+    phrase: (count, again) => `walk 3+ miles on ${onSpan(count, again, "days")}`,
+    qualifies: (day) => logged(day, "miles-walked", 3),
+  },
+  dog: {
+    days: 20,
+    unit: "days",
+    progressLead: "2+ miles walked",
+    phrase: (count, again) => `walk 2+ miles on ${onSpan(count, again, "days")}`,
+    qualifies: (day) => logged(day, "miles-walked", 2),
+  },
+  horse: {
+    days: 15,
+    unit: "days",
+    progressLead: "sleep, food, and water logged",
+    phrase: (count, again) =>
+      `log sleep, food, and water on ${onSpan(count, again, "days")}`,
+    qualifies: (day) =>
+      logged(day, "sleep-hours") && logged(day, "food-logs") && logged(day, "water-intake"),
+  },
+  dragon: {
+    days: 30,
+    unit: "days",
+    progressLead: "every habit logged",
+    phrase: (count, again) =>
+      `log every habit on ${onSpan(count, again, "days")}, including annual checkup and flu shot once each`,
+    qualifies: (day) =>
+      logged(day, "miles-walked") &&
+      logged(day, "sleep-hours") &&
+      logged(day, "food-logs") &&
+      logged(day, "water-intake"),
+    once: ["annual-checkup", "flu-shot"],
+  },
+};
+
+export function taskDays(petId: PetId, variant: PetVariant): number {
+  const days = eggTasks[petId].days;
+  return variant === "shiny" ? days * 2 : days;
+}
+
+export function dayQualifies(petId: PetId, day: HabitTotals): boolean {
+  return eggTasks[petId].qualifies(day);
+}
+
+export function habitTotalsOnDate(logs: readonly HabitLogEntry[], date: string): HabitTotals {
+  const totals: HabitTotals = {
+    "miles-walked": 0,
+    "sleep-hours": 0,
+    "food-logs": 0,
+    "water-intake": 0,
+    "annual-checkup": 0,
+    "flu-shot": 0,
+  };
+  for (const log of logs) {
+    if (log.loggedOn !== date || log.amount <= 0) continue;
+    totals[log.habit] += log.amount;
+  }
+  return totals;
+}
+
+function onceHabitMet(habit: Habit, logs: readonly HabitLogEntry[]): boolean {
+  return logs.some((log) => log.habit === habit && log.amount > 0);
+}
+
+/** True when every one-time habit for this pet is somewhere in the log. */
+export function onceTasksMet(petId: PetId, logs: readonly HabitLogEntry[]): boolean {
+  return (eggTasks[petId].once ?? []).every((habit) => onceHabitMet(habit, logs));
+}
+
+function formatCount(amount: number): string {
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(1);
+}
+
+const onceLabels: Partial<Record<Habit, string>> = {
+  "annual-checkup": "annual checkup",
+  "flu-shot": "flu shot",
+};
+
+export function earnProgressLabel(
+  petId: PetId,
+  variant: PetVariant,
+  days: number,
+  logs: readonly HabitLogEntry[],
+): string {
+  const task = eggTasks[petId];
+  const goal = taskDays(petId, variant);
+  let label = `${task.progressLead} ${formatCount(days)} of ${goal} ${task.unit}`;
+  if (days >= goal) {
+    const missing = (task.once ?? [])
+      .filter((habit) => !onceHabitMet(habit, logs))
+      .map((habit) => onceLabels[habit] ?? habit);
+    if (missing.length > 0) {
+      label += `, ${missing.join(" and ")} still needed`;
+    }
+  }
+  return label;
+}
+
+export function hatchProgressLabel(miles: number, goal: number): string {
+  return `hatch ${formatCount(miles)} of ${formatCount(goal)} miles`;
+}
+
 export function variantLabel(pet: PetDefinition, variant: PetVariant): string {
+  const task = eggTasks[pet.id];
   const miles = hatchMiles(pet, variant);
+  const days = taskDays(pet.id, variant);
   if (variant === "base") {
-    const actions = actionsToEarn(pet.tier);
     const article = /^[aeiou]/i.test(pet.name) ? "an" : "a";
-    return `Base color: earn ${article} ${pet.name} egg (${actions} actions), hatch it (${miles} miles)`;
+    return `Base color: ${task.phrase(days, false)} to earn ${article} ${pet.name} egg, hatch it (${miles} miles)`;
   }
-  const actions = actionsToEarn(pet.tier);
   if (variant === "alt") {
-    return `Alt color: earn a second ${pet.name} egg (${actions} actions), hatch it (${miles} miles)`;
+    return `Alt color: ${task.phrase(task.days, true)} to earn a second ${pet.name} egg, hatch it (${miles} miles)`;
   }
-  return `Shiny: earn a third ${pet.name} egg (${actions} actions), hatch it at double miles (${miles} miles)`;
+  return `Shiny: ${task.phrase(days, false)} to earn a third ${pet.name} egg, hatch it at double miles (${miles} miles)`;
 }
 
 export type EggTrack = {
-  actions: number;
+  days: number;
   earned: boolean;
   miles: number;
+  /** Dates already counted toward this egg, so a day cannot count twice. */
+  countedOn: string[];
 };
 
 export type EggTracks = Record<PetId, Record<PetVariant, EggTrack>>;
@@ -583,7 +739,7 @@ export function nextVariant(owned: readonly PetVariant[]): PetVariant | null {
 }
 
 function blankTrack(): EggTrack {
-  return { actions: 0, earned: false, miles: 0 };
+  return { days: 0, earned: false, miles: 0, countedOn: [] };
 }
 
 export function blankEggTracks(): EggTracks {
@@ -595,7 +751,7 @@ export function blankEggTracks(): EggTracks {
 }
 
 /** Shown on the bunny base egg so the earn loop is visible before any new log. */
-export const seedBunnyActions = 2;
+export const seedBunnyNights = 2;
 
 export function seedCollection(owned: readonly PetId[] = seedOwnedPets): {
   ownedPetIds: PetId[];
@@ -612,15 +768,16 @@ export function seedCollection(owned: readonly PetId[] = seedOwnedPets): {
     ownedVariants[pet.id] = ownedPetIds.includes(pet.id) ? ["base"] : [];
     if (ownedPetIds.includes(pet.id)) {
       eggTracks[pet.id].base = {
-        actions: actionsToEarn(pet.tier),
+        days: taskDays(pet.id, "base"),
         earned: true,
         miles: pet.miles,
+        countedOn: [],
       };
     }
   }
   const activeTarget = pets.find((pet) => !ownedPetIds.includes(pet.id))?.id ?? null;
   if (activeTarget === "bunny") {
-    eggTracks.bunny.base.actions = seedBunnyActions;
+    eggTracks.bunny.base.days = seedBunnyNights;
   }
   const equippedPet = ownedPetIds.includes(seedEquippedPet)
     ? seedEquippedPet

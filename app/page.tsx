@@ -2,9 +2,17 @@
 
 import { io } from "next/cache";
 import Link from "next/link";
-import { use, useState, type FormEvent } from "react";
-import { logHabit, setEquippedPet, useActivity, type HatchedEgg } from "@/components/activity-store";
-import { CharacterSprite } from "@/components/CharacterSprite";
+import { use, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  getActivitySnapshot,
+  logHabit,
+  setEquipped,
+  setEquippedPet,
+  useActivity,
+  type HatchedEgg,
+} from "@/components/activity-store";
+import { CharacterSprite, slotsHiddenByCostume } from "@/components/CharacterSprite";
+import { DemoHelp } from "@/components/demo-help";
 import { Insights } from "@/components/Insights";
 import { MilesWeekChart } from "@/components/MilesWeekChart";
 import { ProgressMeter } from "@/components/ProgressMeter";
@@ -15,8 +23,9 @@ import {
   habitProgress,
   habitRewards,
   isHabitRewardUnlocked,
-  actionsToEarn,
+  earnProgressLabel,
   hatchMiles,
+  hatchProgressLabel,
   nextVariant,
   pets,
   pursesOn,
@@ -24,6 +33,7 @@ import {
   transactionsOn,
   type Habit,
   type HabitCondition,
+  type Cosmetic,
   type HabitReward,
   type HabitTotals,
   type Purse,
@@ -58,6 +68,35 @@ const singularUnit: Record<string, string> = {
 
 function isOneTime(habit: Habit): boolean {
   return habit === "annual-checkup" || habit === "flu-shot";
+}
+
+/** Inclusive maximum for one log. One-time habits have no amount. */
+const logCap: Partial<Record<Habit, number>> = {
+  "miles-walked": 30,
+  "sleep-hours": 16,
+  "food-logs": 10,
+  "water-intake": 20,
+};
+
+function loggedPhrase(habit: Habit, amount: number): string {
+  const n = formatAmount(amount);
+  if (habit === "miles-walked") return `Logged ${n} ${amount === 1 ? "mile" : "miles"}.`;
+  if (habit === "sleep-hours") {
+    return `Logged ${n} ${amount === 1 ? "hour" : "hours"} of sleep.`;
+  }
+  if (habit === "food-logs") return `Logged ${n} ${amount === 1 ? "food log" : "food logs"}.`;
+  if (habit === "water-intake") {
+    return `Logged ${n} ${amount === 1 ? "glass" : "glasses"} of water.`;
+  }
+  if (habit === "annual-checkup") return "Logged an annual checkup.";
+  return "Logged a flu shot.";
+}
+
+function capPhrase(habit: Habit): string {
+  if (habit === "miles-walked") return "Enter 30 miles or less.";
+  if (habit === "sleep-hours") return "Enter 16 hours of sleep or less.";
+  if (habit === "food-logs") return "Enter 10 food logs or less.";
+  return "Enter 20 glasses of water or less.";
 }
 
 const currency = new Intl.NumberFormat("en-US", {
@@ -134,12 +173,29 @@ function nextUnlockLabel(totals: HabitTotals): string | null {
 }
 
 export default function Home() {
-  const { totals, equipped, logs, equippedPet, equippedVariant, activeTarget, ownedVariants, eggTracks } =
-    useActivity();
+  const {
+    totals,
+    equipped,
+    logs,
+    equippedPet,
+    equippedVariant,
+    activeTarget,
+    ownedVariants,
+    eggTracks,
+  } = useActivity();
   const [habit, setHabit] = useState<Habit>("miles-walked");
   const [amount, setAmount] = useState("");
   const [celebrations, setCelebrations] = useState<HabitReward[]>([]);
   const [hatches, setHatches] = useState<HatchedEgg[]>([]);
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [logNotice, setLogNotice] = useState<string | null>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    };
+  }, []);
   use(io());
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -157,8 +213,8 @@ export default function Home() {
   const eggLine =
     targetPet && targetVariant && targetTrack
       ? targetTrack.earned
-        ? `${targetPet.name} egg: ${formatAmount(targetTrack.miles)} / ${formatAmount(hatchMiles(targetPet, targetVariant))} miles`
-        : `${targetPet.name} egg: ${targetTrack.actions} / ${actionsToEarn(targetPet.tier)} actions`
+        ? `${targetPet.name} egg: ${hatchProgressLabel(targetTrack.miles, hatchMiles(targetPet, targetVariant))}`
+        : `${targetPet.name} egg: ${earnProgressLabel(targetPet.id, targetVariant, targetTrack.days, logs)}`
       : null;
   const oneTime = isOneTime(habit);
   const completed = oneTime && totals[habit] >= 1;
@@ -181,16 +237,86 @@ export default function Home() {
     }
   }
 
+  function showNotice(message: string) {
+    setLogNotice(message);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setLogNotice(null), 6000);
+  }
+
+  function eggNotice(): string | null {
+    const next = getActivitySnapshot();
+    const pet = pets.find((item) => item.id === next.activeTarget) ?? null;
+    const variant = pet ? nextVariant(next.ownedVariants[pet.id] ?? []) : null;
+    const track = pet && variant ? next.eggTracks[pet.id][variant] : null;
+    if (!pet || !variant || !track) return null;
+    return track.earned
+      ? `${pet.name} egg: ${hatchProgressLabel(track.miles, hatchMiles(pet, variant))}`
+      : `${pet.name} egg: ${earnProgressLabel(pet.id, variant, track.days, next.logs)}`;
+  }
+
+  function equipReward(reward: HabitReward) {
+    const item = cosmetics.find((cosmetic) => cosmetic.id === reward.cosmeticId);
+    if (!item) return;
+    const costumeHidesSlot =
+      equipped.costume !== null && slotsHiddenByCostume(equipped.costume).includes(item.slot);
+    setEquipped({
+      ...equipped,
+      ...(costumeHidesSlot ? { costume: null } : {}),
+      [item.slot]: item.id,
+    });
+  }
+
+  function rewardIsWorn(item: Cosmetic): boolean {
+    if (equipped[item.slot] !== item.id) return false;
+    return !(
+      equipped.costume !== null && slotsHiddenByCostume(equipped.costume).includes(item.slot)
+    );
+  }
+
+  function clearLogForm() {
+    setCelebrations([]);
+    setHatches([]);
+    setHabit("miles-walked");
+    setAmount("");
+    setAmountError(null);
+    setLogNotice(null);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    amountRef.current?.setCustomValidity("");
+  }
+
   function handleLog(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setLogNotice(null);
     if (oneTime) {
       if (totals[habit] >= 1) return;
+      setAmountError(null);
       celebrate(logHabit(habit, 1));
+      const egg = eggNotice();
+      showNotice(egg ? `${loggedPhrase(habit, 1)} ${egg}` : loggedPhrase(habit, 1));
       return;
     }
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0) return;
+    const raw = amount.trim();
+    const value = Number(raw);
+    const cap = logCap[habit];
+    let message: string | null = null;
+    if (raw === "" || !Number.isFinite(value)) {
+      message = "Enter an amount.";
+    } else if (value <= 0) {
+      message = "Enter an amount greater than zero.";
+    } else if (cap !== undefined && value > cap) {
+      message = capPhrase(habit);
+    }
+    if (message) {
+      setAmountError(message);
+      amountRef.current?.setCustomValidity(message);
+      amountRef.current?.reportValidity();
+      return;
+    }
+    amountRef.current?.setCustomValidity("");
+    setAmountError(null);
     celebrate(logHabit(habit, value));
+    const egg = eggNotice();
+    showNotice(egg ? `${loggedPhrase(habit, value)} ${egg}` : loggedPhrase(habit, value));
     setAmount("");
   }
 
@@ -198,7 +324,7 @@ export default function Home() {
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10">
       <header className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-6">
-          <nav className="flex gap-4 text-sm font-medium">
+          <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium">
             <Link href="/" className="text-primary">
               Wallet
             </Link>
@@ -227,7 +353,7 @@ export default function Home() {
               <p className="text-sm font-medium text-accent">
                 {character.streakDays} day streak
               </p>
-              <p className="text-xs text-muted">any healthy habit</p>
+              <p className="text-xs text-muted">any healthy habit, today counts</p>
             </div>
             <Link
               href="/character"
@@ -275,9 +401,26 @@ export default function Home() {
             </button>
           </div>
           <p className="text-sm leading-6 text-foreground">{reward.trivia}</p>
-          <Link href="/character" className="text-sm font-medium text-primary">
-            Equip it on your character
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            {(() => {
+              const item = cosmetics.find((cosmetic) => cosmetic.id === reward.cosmeticId);
+              if (item && rewardIsWorn(item)) {
+                return <p className="text-sm font-medium text-primary">Equipped</p>;
+              }
+              return (
+                <button
+                  type="button"
+                  onClick={() => equipReward(reward)}
+                  className="text-sm font-medium text-primary"
+                >
+                  Equip it
+                </button>
+              );
+            })()}
+            <Link href="/character" className="text-sm font-medium text-primary">
+              View it on the character page
+            </Link>
+          </div>
         </section>
       ))}
 
@@ -329,11 +472,12 @@ export default function Home() {
       })}
 
       <section className="flex flex-col gap-4">
+        <DemoHelp />
         <h2 className="text-lg font-semibold text-foreground">Purses</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {purses.map((purse) => {
             const remainingDays = daysUntil(purse.expiresOn, todayStartMs);
-            const expiringSoon = remainingDays < 14;
+            const expiringSoon = purse.balance > 0 && remainingDays <= 30;
             const used = percentUsed(purse);
 
             return (
@@ -350,12 +494,12 @@ export default function Home() {
                       {purse.category.replace("-", " ")}
                     </p>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-xl font-semibold text-foreground">
+                  <p className="shrink-0 text-right text-sm text-foreground">
+                    <span className="text-xl font-semibold">
                       {currency.format(purse.balance)}
-                    </p>
-                    <p className="text-xs text-muted">remaining</p>
-                  </div>
+                    </span>{" "}
+                    remaining of {currency.format(purse.totalIssued)}
+                  </p>
                 </div>
 
                 <ProgressMeter label="Used" value={`${used}% used`} percent={used} />
@@ -455,6 +599,7 @@ export default function Home() {
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-foreground">Log activity</h2>
         <form
+          noValidate
           onSubmit={handleLog}
           className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5"
         >
@@ -463,7 +608,11 @@ export default function Home() {
               Habit
               <select
                 value={habit}
-                onChange={(event) => setHabit(event.target.value as Habit)}
+                onChange={(event) => {
+                  setHabit(event.target.value as Habit);
+                  setAmountError(null);
+                  amountRef.current?.setCustomValidity("");
+                }}
                 className="rounded-xl border border-border bg-background px-3 py-2 font-normal text-foreground"
               >
                 {habits.map((option) => (
@@ -484,17 +633,36 @@ export default function Home() {
               <label className="flex flex-col gap-2 text-sm font-medium text-foreground">
                 Amount
                 <input
+                  ref={amountRef}
                   type="number"
                   inputMode="decimal"
-                  min="0"
+                  required
+                  min={0}
+                  max={logCap[habit]}
                   step="any"
                   value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
+                  aria-invalid={amountError ? true : undefined}
+                  aria-describedby={amountError ? "amount-error" : undefined}
+                  onChange={(event) => {
+                    setAmount(event.target.value);
+                    setAmountError(null);
+                    event.target.setCustomValidity("");
+                  }}
                   className="rounded-xl border border-border bg-background px-3 py-2 font-normal text-foreground"
                 />
               </label>
             )}
           </div>
+          {amountError ? (
+            <p id="amount-error" role="alert" className="text-sm text-danger">
+              {amountError}
+            </p>
+          ) : null}
+          {logNotice ? (
+            <p role="status" className="text-sm text-foreground">
+              {logNotice}
+            </p>
+          ) : null}
           {completed ? null : (
             <button
               type="submit"
@@ -547,7 +715,7 @@ export default function Home() {
                 );
               })}
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium text-foreground">Knight Costume</p>
+              <p className="text-xs text-foreground">Knight Costume</p>
               {rewardConditions(habitRewards.find((reward) => reward.id === "reward-knight")!).map(
                 (condition) => {
                   const current = totals[condition.habit];
@@ -568,7 +736,7 @@ export default function Home() {
         </form>
       </section>
 
-      <ResetDemoButton onReset={() => setCelebrations([])} />
+      <ResetDemoButton onReset={clearLogForm} />
     </main>
   );
 }

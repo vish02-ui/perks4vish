@@ -45,13 +45,11 @@ function pattern(id: PetId, accent: string, belly: string, detail: string) {
   if (id === "bunny") {
     return (
       <>
-        <Mark x={5} y={5} w={1} h={1} fill={accent} />
-        <Mark x={9} y={6} w={1} h={1} fill={accent} />
-        <Mark x={7} y={8} w={1} h={1} fill={accent} />
-        <Mark x={11} y={9} w={1} h={1} fill={accent} />
-        <Mark x={5} y={11} w={1} h={1} fill={accent} />
-        <Mark x={10} y={12} w={1} h={1} fill={accent} />
-        <Mark x={7} y={14} w={1} h={1} fill={accent} />
+        <Mark x={4} y={5} w={2} h={2} fill={accent} />
+        <Mark x={9} y={6} w={2} h={2} fill={accent} />
+        <Mark x={6} y={9} w={2} h={2} fill={accent} />
+        <Mark x={10} y={11} w={2} h={2} fill={accent} />
+        <Mark x={5} y={13} w={2} h={2} fill={detail} />
       </>
     );
   }
@@ -153,8 +151,11 @@ export function PetEgg({
   const palette = petPalette(id, variant);
   const color =
     id === "bunny" && variant === "base"
-      ? { body: "#e7d3a8", belly: "#f3e6c8", accent: "#6a4e2c", detail: "#5c4328" }
-      : palette;
+      ? { body: "#c4a36a", belly: "#e4c98a", accent: "#3f2914", detail: "#2a1a0c" }
+      : id === "pig" && variant === "base"
+        ? { body: "#d47890", belly: "#f0b8c4", accent: "#7a2844", detail: "#4a1c2c" }
+        : palette;
+  const outline = id === "bunny" ? "#2c1c10" : "#6e2e42";
   const width = Math.round((size * 16) / 18);
 
   return (
@@ -168,15 +169,15 @@ export function PetEgg({
       shapeRendering="crispEdges"
       style={{ imageRendering: "pixelated" }}
     >
-      {id === "bunny" && variant === "base" ? (
+      {(id === "bunny" || id === "pig") && variant === "base" ? (
         <g>
-          <Mark x={5} y={0} w={6} h={1} fill="#6b5344" />
-          <Mark x={3} y={1} w={10} h={1} fill="#6b5344" />
-          <Mark x={2} y={2} w={12} h={2} fill="#6b5344" />
-          <Mark x={1} y={4} w={14} h={9} fill="#6b5344" />
-          <Mark x={2} y={13} w={12} h={2} fill="#6b5344" />
-          <Mark x={3} y={15} w={10} h={2} fill="#6b5344" />
-          <Mark x={5} y={17} w={6} h={1} fill="#6b5344" />
+          <Mark x={5} y={0} w={6} h={1} fill={outline} />
+          <Mark x={3} y={1} w={10} h={1} fill={outline} />
+          <Mark x={2} y={2} w={12} h={2} fill={outline} />
+          <Mark x={1} y={4} w={14} h={9} fill={outline} />
+          <Mark x={2} y={13} w={12} h={2} fill={outline} />
+          <Mark x={3} y={15} w={10} h={2} fill={outline} />
+          <Mark x={5} y={17} w={6} h={1} fill={outline} />
         </g>
       ) : null}
       {shell(color.body)}

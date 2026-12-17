@@ -136,7 +136,7 @@ export function Insights({
   const balanceTotal = purses.reduce((sum, purse) => sum + purse.balance, 0);
   const expiring = purses
     .map((purse) => ({ purse, days: daysUntil(purse.expiresOn, todayStartMs) }))
-    .filter((item) => item.purse.balance > 0 && item.days >= 0 && item.days <= 14)
+    .filter((item) => item.purse.balance > 0 && item.days >= 0 && item.days <= 30)
     .sort((a, b) => a.days - b.days);
 
   return (
