@@ -12,7 +12,7 @@ import {
   type HatchedEgg,
 } from "@/components/activity-store";
 import { CharacterSprite, slotsHiddenByCostume } from "@/components/CharacterSprite";
-import { DemoHelp } from "@/components/demo-help";
+import { DemoHelpButton, DemoHelpPanel, DemoHelpProvider } from "@/components/demo-help";
 import { Insights } from "@/components/Insights";
 import { MilesWeekChart } from "@/components/MilesWeekChart";
 import { ProgressMeter } from "@/components/ProgressMeter";
@@ -70,6 +70,13 @@ function isOneTime(habit: Habit): boolean {
   return habit === "annual-checkup" || habit === "flu-shot";
 }
 
+const amountUnit: Partial<Record<Habit, string>> = {
+  "miles-walked": "miles",
+  "sleep-hours": "hours",
+  "food-logs": "servings",
+  "water-intake": "glasses",
+};
+
 /** Inclusive maximum for one log. One-time habits have no amount. */
 const logCap: Partial<Record<Habit, number>> = {
   "miles-walked": 30,
@@ -84,7 +91,9 @@ function loggedPhrase(habit: Habit, amount: number): string {
   if (habit === "sleep-hours") {
     return `Logged ${n} ${amount === 1 ? "hour" : "hours"} of sleep.`;
   }
-  if (habit === "food-logs") return `Logged ${n} ${amount === 1 ? "food log" : "food logs"}.`;
+  if (habit === "food-logs") {
+    return `Logged ${n} ${amount === 1 ? "serving" : "servings"} of food.`;
+  }
   if (habit === "water-intake") {
     return `Logged ${n} ${amount === 1 ? "glass" : "glasses"} of water.`;
   }
@@ -321,6 +330,7 @@ export default function Home() {
   }
 
   return (
+    <DemoHelpProvider>
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10">
       <header className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-6">
@@ -331,6 +341,7 @@ export default function Home() {
             <Link href="/character" className="text-muted hover:text-foreground">
               Character
             </Link>
+            <DemoHelpButton />
           </nav>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium tracking-wide text-muted uppercase">
@@ -376,6 +387,8 @@ export default function Home() {
           ) : null}
         </div>
       </header>
+
+      <DemoHelpPanel />
 
       {celebrations.map((reward) => (
         <section
@@ -472,7 +485,6 @@ export default function Home() {
       })}
 
       <section className="flex flex-col gap-4">
-        <DemoHelp />
         <h2 className="text-lg font-semibold text-foreground">Purses</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {purses.map((purse) => {
@@ -632,24 +644,34 @@ export default function Home() {
             ) : (
               <label className="flex flex-col gap-2 text-sm font-medium text-foreground">
                 Amount
-                <input
-                  ref={amountRef}
-                  type="number"
-                  inputMode="decimal"
-                  required
-                  min={0}
-                  max={logCap[habit]}
-                  step="any"
-                  value={amount}
-                  aria-invalid={amountError ? true : undefined}
-                  aria-describedby={amountError ? "amount-error" : undefined}
-                  onChange={(event) => {
-                    setAmount(event.target.value);
-                    setAmountError(null);
-                    event.target.setCustomValidity("");
-                  }}
-                  className="rounded-xl border border-border bg-background px-3 py-2 font-normal text-foreground"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={amountRef}
+                    type="number"
+                    inputMode="decimal"
+                    required
+                    min={0}
+                    max={logCap[habit]}
+                    step="any"
+                    value={amount}
+                    aria-invalid={amountError ? true : undefined}
+                    aria-describedby={
+                      amountError ? "amount-unit amount-error" : "amount-unit"
+                    }
+                    onChange={(event) => {
+                      setAmount(event.target.value);
+                      setAmountError(null);
+                      event.target.setCustomValidity("");
+                    }}
+                    className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 font-normal text-foreground"
+                  />
+                  <span
+                    id="amount-unit"
+                    className="shrink-0 text-sm font-normal text-muted"
+                  >
+                    {amountUnit[habit]}
+                  </span>
+                </div>
               </label>
             )}
           </div>
@@ -738,5 +760,6 @@ export default function Home() {
 
       <ResetDemoButton onReset={clearLogForm} />
     </main>
+    </DemoHelpProvider>
   );
 }
