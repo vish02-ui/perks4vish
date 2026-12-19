@@ -7,7 +7,7 @@ import {
   cosmeticColor,
   slotsHiddenByCostume,
 } from "@/components/CharacterSprite";
-import { DemoHelp } from "@/components/demo-help";
+import { DemoHelpButton, DemoHelpPanel, DemoHelpProvider } from "@/components/demo-help";
 import { PetEgg } from "@/components/PetEgg";
 import { PetSprite } from "@/components/PetSprite";
 import { ResetDemoButton } from "@/components/reset-demo";
@@ -142,6 +142,7 @@ export default function CharacterPage() {
   const openPets = pets.filter((pet) => nextVariant(ownedVariants[pet.id] ?? []) !== null);
 
   return (
+    <DemoHelpProvider>
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10">
       <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium">
         <Link href="/" className="text-muted hover:text-foreground">
@@ -150,8 +151,10 @@ export default function CharacterPage() {
         <Link href="/character" className="text-primary">
           Character
         </Link>
-        <DemoHelp />
+        <DemoHelpButton />
       </nav>
+
+      <DemoHelpPanel />
 
       <section className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-6 sm:px-6 sm:py-8">
         <div className="flex max-w-full justify-center">
@@ -463,5 +466,6 @@ export default function CharacterPage() {
 
       <ResetDemoButton />
     </main>
+    </DemoHelpProvider>
   );
 }
