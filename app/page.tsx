@@ -364,7 +364,7 @@ export default function Home() {
               <p className="text-sm font-medium text-accent">
                 {character.streakDays} day streak
               </p>
-              <p className="text-xs text-muted">any healthy habit, today counts</p>
+              <p className="text-xs text-muted">Any healthy habit today counts</p>
             </div>
             <Link
               href="/character"
