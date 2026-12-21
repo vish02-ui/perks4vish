@@ -184,7 +184,7 @@ export default function CharacterPage() {
             <span className="font-medium text-accent">
               {character.streakDays} day streak
             </span>
-            <span className="mt-1 block text-xs">any healthy habit, today counts</span>
+            <span className="mt-1 block text-xs">Any healthy habit today counts</span>
           </p>
         </div>
       </section>
